@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en" data-ui="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GrandCheck Golden Hour: cheated? Speak.</title>
+  <meta name="description" content="Voice-first help in the minutes after a scam. Runs with no API keys.">
+  <meta name="theme-color" content="#0c1830">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <!-- Icons, drawn by hand on a 24px grid. Decorative only. -->
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-mark" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8.5"/><path d="M12 8.5V13l3 2M9.5 2h5M12 2v2.5"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><path d="M6.2 3.5h3l1.5 4.2-2 1.4a12.5 12.5 0 0 0 6.2 6.2l1.4-2 4.2 1.5v3a2 2 0 0 1-2.1 2A16.6 16.6 0 0 1 4.2 5.6a2 2 0 0 1 2-2.1Z"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5v-3a4 4 0 0 1 8 0v3M12 14.5v2"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5 21.5 20h-19L12 3.5ZM12 10v4.5M12 17.3v.2"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8 7.5 9.5 4.3-1.5 7.5-4.9 7.5-9.5V6L12 3ZM9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.5v.4M12 16.7v.2"/></symbol>
+    <symbol id="i-sms" viewBox="0 0 24 24"><path d="M4 4.5h16v12H10l-5 4v-4H4v-12ZM8 9h8M8 12.5h5"/></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8.5L19 7.5V21H6V3ZM14 3v5h5M9 12.5h7M9 16h7"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="m4 6.5 1.5 1.5 3-3M4 12.5 5.5 14l3-3M4 18.5 5.5 20l3-3M12 6.5h8M12 12.5h8M12 18.5h8"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M10 6H5v13h13v-5"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11.5" height="12" rx="2"/><path d="M15.5 8.5V5A1.5 1.5 0 0 0 14 3.5H5.5A1.5 1.5 0 0 0 4 5v9a1.5 1.5 0 0 0 1.5 1.5h3"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M20.5 3.5 3.5 10.5l7 3 3 7 7-17ZM10.5 13.5l4-4"/></symbol>
+    <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 8.5v-5h10v5M7 17H4V8.5h16V17h-3M7 14h10v6.5H7V14Z"/></symbol>
+    <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4 9.5h3.5L13 5v14l-5.5-4.5H4v-5ZM16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></symbol>
+  </svg>
+
+  <header class="appbar">
+    <div class="brand">
+      <svg class="ico mark-logo" aria-hidden="true"><use href="#i-mark"/></svg>
+      <h1>GrandCheck <span>Golden Hour</span></h1>
+    </div>
+    <div class="langswitch" role="group" aria-label="Screen language">
+      <button type="button" id="uiEn" data-ui-set="en" lang="en" aria-pressed="true">English</button>
+      <button type="button" id="uiTa" data-ui-set="ta" lang="ta" aria-pressed="false">தமிழ்</button>
+    </div>
+    <p class="never" role="note">
+      <svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg>
+      <span lang="ta" class="ui-ta">OTP / PIN யாரிடமும் சொல்லாதீர்கள். GrandCheck ஒருபோதும் கேட்காது.</span>
+      <small class="ui-en">Never tell anyone your OTP or PIN. GrandCheck will never ask.</small>
+    </p>
+  </header>
+
+  <section class="judge" aria-label="Judge demo mode">
+    <strong>Judge demo: no mic or Tamil needed</strong>
+    <div class="row demo-main">
+      <button type="button" data-demo="sms"><span class="n">1<i>.</i></span> Load scam SMS</button>
+      <button type="button" data-demo="tamil"><span class="n">2<i>.</i></span> Simulate Tamil voice</button>
+      <button type="button" data-demo="fix"><span class="n">3<i>.</i></span> Simulate correction</button>
+      <button type="button" data-demo="copilot"><span class="n">4<i>.</i></span> Open 1930 co-pilot</button>
+      <button type="button" data-demo="notice"><span class="n">5<i>.</i></span> Copy bank notice</button>
+    </div>
+    <div class="row demo-more">
+      <button type="button" data-demo="second">Add 2nd payment</button>
+      <button type="button" data-demo="hindi">Simulate Hindi voice</button>
+      <button type="button" data-demo="real">Try “Is this real?”</button>
+      <button type="button" data-demo="reset">Reset</button>
+    </div>
+    <p id="demoEcho" class="echo" hidden></p>
+  </section>
+
+  <nav class="tabs" role="tablist" aria-label="Choose what you need">
+    <button type="button" role="tab" id="tabCheated" aria-controls="panelCheated" aria-selected="true">
+      <svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg>
+      <span lang="ta" class="ui-ta">ஏமாந்தேன்</span><small class="ui-en">I have been cheated</small></button>
+    <button type="button" role="tab" id="tabReal" aria-controls="panelReal" aria-selected="false">
+      <svg class="ico" aria-hidden="true"><use href="#i-shield"/></svg>
+      <span lang="ta" class="ui-ta">இது உண்மையா?</span><small class="ui-en">Is this real?</small></button>
+  </nav>
+
+  <div id="say" class="saybar" aria-live="polite" tabindex="0" hidden></div>
+  <p id="voiceBadge" class="badge" hidden></p>
+
+  <main>
+    <div class="flow">
+      <section id="panelCheated" role="tabpanel" aria-labelledby="tabCheated">
+        <div id="startScreen" class="card center hero">
+          <h2 class="calm"><span lang="ta" class="ui-ta">பயப்படாதீர்கள்.</span><small class="ui-en">Do not worry.</small></h2>
+          <p class="calm-line"><span lang="ta" class="ui-ta">இது உங்கள் தவறு இல்லை. படிப்படியாக உதவுகிறேன்.</span><small class="ui-en">It’s not your fault. I’ll help you step by step.</small></p>
+          <button type="button" id="startBtn" class="huge danger">
+            <span class="disc" aria-hidden="true"><svg class="ico"><use href="#i-alert"/></svg></span>
+            <span lang="ta" class="ui-ta">பணம் போய்விட்டது</span><small class="ui-en">I have lost money. Help me now</small></button>
+          <p class="lead" data-ta="நீங்கள் பேசுங்கள். 1930 அழைப்பு, வங்கி அறிவிப்பு, புகார் ஆகியவற்றை GrandCheck தயார் செய்யும்.">You speak. GrandCheck prepares the 1930 call, the bank notice and the complaint.</p>
+          <ul class="gets" aria-label="What you get">
+            <li><svg class="ico" aria-hidden="true"><use href="#i-phone"/></svg><b data-ta="1930 அழைப்பு">1930 call</b><span data-ta="ஒவ்வொரு விவரமாகப் படித்துச் சொல்லலாம்">Details to read out, one at a time</span></li>
+            <li><svg class="ico" aria-hidden="true"><use href="#i-doc"/></svg><b data-ta="வங்கி அறிவிப்பு">Bank notice</b><span data-ta="எழுத்தில், நகலெடுக்க அல்லது மின்னஞ்சல் செய்ய">In writing, to copy or email</span></li>
+            <li><svg class="ico" aria-hidden="true"><use href="#i-list"/></svg><b data-ta="புகார்">Complaint</b><span data-ta="அரசு தளத்தின் வரிசையில் விவரங்கள்">Fields in portal order</span></li>
+          </ul>
+        </div>
+
+        <div id="onCall" class="card center" hidden>
+          <span class="ring-icon" aria-hidden="true"><svg class="ico"><use href="#i-phone"/></svg></span>
+          <h2><span lang="ta" class="ui-ta">அவர்கள் இன்னும் லைனில் இருக்கிறார்களா?</span><small class="ui-en">Are they still talking to you?</small></h2>
+          <div class="row">
+            <button type="button" id="onCallYes" class="big danger"><span lang="ta" class="ui-ta">ஆமாம்</span><small class="ui-en">Yes</small></button>
+            <button type="button" id="onCallNo" class="big primary"><span lang="ta" class="ui-ta">இல்லை</span><small class="ui-en">No</small></button>
+          </div>
+          <div id="hangUp" class="alert" hidden>
+            <p class="shout ui-ta" lang="ta">இப்போதே போனைத் துண்டியுங்கள்!</p>
+            <p class="ui-ta" lang="ta">காவல்துறை வீடியோ காலில் யாரையும் கைது செய்யாது.</p>
+            <p class="shout ui-en">Hang up now.</p>
+            <p class="ui-en"><strong>Police never arrest anyone on a video call.</strong></p>
+            <button type="button" id="hungUp" class="big"><span lang="ta" class="ui-ta">துண்டித்துவிட்டேன்</span><small class="ui-en">I have hung up</small></button>
+          </div>
+        </div>
+
+        <div id="caseScreen" hidden>
+          <div class="actions">
+            <a class="huge call" href="tel:1930">
+              <span class="disc" aria-hidden="true"><svg class="ico"><use href="#i-phone"/></svg></span>
+              <span lang="ta" class="ui-ta">1930-க்கு அழையுங்கள்</span><small class="ui-en">Call 1930 now. Every minute counts</small></a>
+            <button type="button" id="openPilotTop" class="huge primary" hidden>
+              <span class="disc" aria-hidden="true"><svg class="ico"><use href="#i-list"/></svg></span>
+              <span lang="ta" class="ui-ta">1930-ல் சொல்ல வேண்டிய விவரங்கள்</span><small class="ui-en">Show my details for the call</small></button>
+            <a class="btn big elder" href="tel:14567"><svg class="ico" aria-hidden="true"><use href="#i-phone"/></svg><span lang="ta" class="ui-ta">பேச ஒருவர் வேண்டுமா? முதியோர் உதவி 14567</span><small class="ui-en">Need someone to talk to? Elder Line 14567</small></a>
+          </div>
+
+          <ol class="steps" aria-label="Your three steps">
+            <li id="stepSms"><span class="n">1</span> <span><span data-ta="வங்கி SMS">Bank SMS</span><span class="sr done-word" data-ta=", முடிந்தது">, done</span></span></li>
+            <li id="stepTell"><span class="n">2</span> <span><span data-ta="நடந்ததைச் சொல்லுங்கள்">Tell what happened</span><span class="sr done-word" data-ta=", முடிந்தது">, done</span></span></li>
+            <li id="stepKit"><span class="n">3</span> <span><span data-ta="உங்கள் உதவித் தொகுப்பு">Your action kit</span><span class="sr done-word" data-ta=", தயார்">, ready</span></span></li>
+          </ol>
+
+          <div class="clocks">
+            <div class="clock" id="clock1"><h3 data-ta="கடிகாரம் 1: முதல் ஒரு மணி நேரம்">Clock 1: Golden hour</h3><p class="time" id="clock1Time">--</p><p id="clock1Text"></p></div>
+            <div class="clock" id="clock2"><h3 data-ta="கடிகாரம் 2: வங்கிக்குச் சொல்லுங்கள்">Clock 2: Tell your bank</h3><p class="time" id="clock2Time">--</p><p id="clock2Text"></p></div>
+          </div>
+
+          <div class="card" id="factsCard" hidden>
+            <h2 data-ta="GrandCheck புரிந்துகொண்டது">What GrandCheck understood</h2>
+            <div id="firBox" class="alert" hidden></div>
+            <dl id="facts"></dl>
+            <p id="understood"></p>
+          </div>
+
+          <div id="caseCards" class="cards"></div>
+
+          <div class="card step" id="smsCard">
+            <h2><span class="stepno">1<i>.</i></span> <span class="htext" data-ta="வங்கி SMS">Bank SMS</span></h2>
+            <label for="smsBox" data-ta="வங்கி SMS-ஐ GrandCheck-க்குப் பகிருங்கள், அல்லது இங்கே ஒட்டுங்கள்">Share the bank SMS to GrandCheck, or paste it here</label>
+            <textarea id="smsBox" rows="3" placeholder="Sent Rs.… Ref 1234…"></textarea>
+            <div class="row sms-actions">
+              <button type="button" id="useSms" class="big primary"><span lang="ta" class="ui-ta">இந்த SMS-ஐப் பயன்படுத்து</span><small class="ui-en">Use this SMS</small></button>
+              <button type="button" id="addSms" class="big"><span lang="ta" class="ui-ta">இன்னொரு பணத்தைச் சேர்</span><small class="ui-en">Add another payment</small></button>
+              <button type="button" id="noSms" class="big quiet"><span lang="ta" class="ui-ta">SMS இல்லையா? பேசுங்கள்</span><small class="ui-en">No SMS? Just speak</small></button>
+            </div>
+          </div>
+
+          <div class="card step" id="tellCard">
+            <h2><span class="stepno">2<i>.</i></span> <span class="htext"><span lang="ta" class="ui-ta">என்ன நடந்தது? சொல்லுங்கள்</span> <small class="ui-en">Tell what happened</small></span></h2>
+            <button type="button" id="micBtn" class="huge mic">
+              <span class="orb" aria-hidden="true"><svg class="ico i-mic"><use href="#i-mic"/></svg><svg class="ico i-stop"><use href="#i-stop"/></svg></span>
+              <span lang="ta" class="ui-ta">தொட்டுப் பேசுங்கள்</span><small class="ui-en">Tap and speak. Stops when you stop</small></button>
+            <p id="heard" class="heard"></p>
+            <div id="mismatch" class="ask mismatch" role="group" aria-labelledby="mismatchText" hidden>
+              <p id="mismatchText"></p>
+              <div class="row">
+                <button type="button" class="big" data-answer="same"><span lang="ta" class="ui-ta">அதே பணம்</span><small class="ui-en">Same payment</small></button>
+                <button type="button" class="big" data-answer="another"><span lang="ta" class="ui-ta">இன்னொரு பணம்</span><small class="ui-en">Another payment</small></button>
+                <button type="button" class="big" data-answer="unsure"><span lang="ta" class="ui-ta">உறுதியாகத் தெரியவில்லை</span><small class="ui-en">Not sure</small></button>
+                <button type="button" id="answerMic" class="big primary"><svg class="ico" aria-hidden="true"><use href="#i-mic"/></svg><span lang="ta" class="ui-ta">பேசிப் பதில் சொல்லுங்கள்</span><small class="ui-en">Answer by voice</small></button>
+              </div>
+            </div>
+            <div id="ask" class="ask" hidden></div>
+            <details>
+              <summary><span lang="ta" class="ui-ta">தட்டச்சு செய்யலாம்</span><span class="ui-en">Type instead</span></summary>
+              <label for="typeBox" data-ta="நடந்ததை அல்லது திருத்தத்தைத் தட்டச்சு செய்யுங்கள்">Type what happened, or a correction</label>
+              <textarea id="typeBox" rows="2"></textarea>
+              <div class="row"><button type="button" id="typeBtn" class="big primary" data-ta="சேர்">Add</button></div>
+            </details>
+            <button type="button" class="big wide" data-installed><span lang="ta" class="ui-ta">வாட்ஸ்அப்பில் வந்த பைலை இன்ஸ்டால் செய்தேன்</span><small class="ui-en">I installed a file from WhatsApp</small></button>
+          </div>
+
+          <div class="card step" id="kitCard" hidden>
+            <h2><span class="stepno">3<i>.</i></span> <span class="htext" data-ta="உங்கள் உதவித் தொகுப்பு">Your action kit</span></h2>
+            <button type="button" id="openPilot" class="huge primary">
+              <span class="disc" aria-hidden="true"><svg class="ico"><use href="#i-phone"/></svg></span>
+              <span lang="ta" class="ui-ta">1930 அழைப்பு உதவியாளர்</span><small class="ui-en">1930 call co-pilot: read one detail at a time</small></button>
+
+            <section class="kit-block notice-block">
+              <h3><svg class="ico" aria-hidden="true"><use href="#i-doc"/></svg> <span data-ta="வங்கிக்கு எழுத்து அறிவிப்பு (ஆங்கிலத்தில்)">Written notice to your bank</span></h3>
+              <pre id="notice" tabindex="0"></pre>
+              <div class="row">
+                <button type="button" id="copyNotice" class="big primary inline"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg> <span data-ta="அறிவிப்பை நகலெடு">Copy bank notice</span></button>
+                <a id="mailNotice" class="btn big inline" href="#"><svg class="ico" aria-hidden="true"><use href="#i-mail"/></svg> <span data-ta="மின்னஞ்சலில் திற">Open in email</span></a>
+                <a id="bankSite" class="btn big inline" href="#" target="_blank" rel="noopener noreferrer" hidden><svg class="ico" aria-hidden="true"><use href="#i-out"/></svg> <span data-ta="வங்கியின் அதிகாரப்பூர்வ தளம்">Bank’s official site</span></a>
+              </div>
+            </section>
+
+            <div class="duo">
+            <section class="kit-block">
+              <h3><svg class="ico" aria-hidden="true"><use href="#i-sms"/></svg> <span data-ta="1930 ஒப்புகை எண்">1930 acknowledgement number</span></h3>
+              <label for="ackBox" data-ta="அழைத்த பிறகு, SMS-ல் வந்த எண்ணைச் சொல்லுங்கள் அல்லது தட்டச்சு செய்யுங்கள்">After the call, say or type the number from the SMS</label>
+              <div class="row ack-row">
+                <input id="ackBox" inputmode="numeric" autocomplete="off">
+                <button type="button" id="ackMic" class="big inline"><svg class="ico" aria-hidden="true"><use href="#i-mic"/></svg> <small data-ta="சொல்லுங்கள்">Say it</small></button>
+                <button type="button" id="ackSave" class="big primary" data-ta="சேமி">Save</button>
+              </div>
+            </section>
+
+            <section class="kit-block">
+              <h3><svg class="ico" aria-hidden="true"><use href="#i-list"/></svg> <span data-ta="ஆதாரங்களை வைத்திருங்கள்">Keep your evidence</span></h3>
+              <p id="evidenceCount" class="kept" aria-live="polite"></p>
+              <ul id="evidence" class="checks"></ul>
+            </section>
+            </div>
+
+            <section class="kit-block notes">
+              <h3><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg> <span data-ta="பணமும் பாதுகாப்பும்">Money and safety</span></h3>
+              <div class="info"><h4 data-ta="இழப்பீடு மதிப்பீடு (ஆங்கிலத்தில்)">Compensation estimate</h4><p id="compText"></p></div>
+              <div class="warn" id="secondScam"></div>
+            </section>
+
+            <section class="kit-block share">
+              <h3><svg class="ico" aria-hidden="true"><use href="#i-send"/></svg> <span data-ta="பகிரவும், அச்சிடவும்">Share and print</span></h3>
+              <div class="row">
+                <a id="familyBtn" class="btn big inline" href="#" target="_blank" rel="noopener noreferrer"><svg class="ico" aria-hidden="true"><use href="#i-send"/></svg> <span data-ta="குடும்பத்துக்கு அனுப்பு (WhatsApp)">Send to family (WhatsApp)</span></a>
+                <button type="button" id="printBtn" class="big inline"><svg class="ico" aria-hidden="true"><use href="#i-print"/></svg> <span data-ta="புகாரைச் சேமி / அச்சிடு">Save / print complaint</span></button>
+              </div>
+              <details><summary data-ta="புகார் விவரங்கள், தளத்தின் வரிசையில் (ஒவ்வொன்றாக நகலெடுக்கவும்)">Complaint fields, in portal order (copy one by one)</summary><div id="packetScreen"></div></details>
+              <p class="small"><span data-ta="GrandCheck தானாக எதையும் பதிவு செய்யாது. 1930-க்கு அழைத்த பிறகு, இங்கே புகாரைப் பூர்த்தி செய்யுங்கள்:">GrandCheck does not file anything for you. After calling 1930, complete the complaint at</span>
+                <a href="https://cybercrime.gov.in" target="_blank" rel="noopener noreferrer">cybercrime.gov.in</a>.
+                <span data-ta="30 நாட்களில் வங்கி பதில் தரவில்லை என்றால், RBI குறைதீர்ப்பாளரிடம் இலவசமாகப் புகார் செய்யலாம்:">No reply from your bank in 30 days, or not satisfied? Complain free to the RBI Ombudsman at</span>
+                <a href="https://cms.rbi.org.in" target="_blank" rel="noopener noreferrer">cms.rbi.org.in</a>.</p>
+            </section>
+          </div>
+
+          <!-- Smaller screens: stays within reach while the big call button is out of view. -->
+          <a id="callBar" class="callbar away" href="tel:1930">
+            <svg class="ico" aria-hidden="true"><use href="#i-phone"/></svg>
+            <span lang="ta" class="ui-ta">1930-க்கு அழை</span><small class="ui-en">Call 1930</small></a>
+        </div>
+      </section>
+
+      <section id="panelReal" role="tabpanel" aria-labelledby="tabReal" hidden>
+        <div class="card">
+          <h2><span lang="ta" class="ui-ta">செய்தியைக் காட்டுங்கள்</span> <small class="ui-en">Check a message before you act</small></h2>
+          <button type="button" id="msgMic" class="huge mic2">
+            <span class="disc" aria-hidden="true"><svg class="ico"><use href="#i-mic"/></svg></span>
+            <span lang="ta" class="ui-ta">அழைத்தவர் என்ன சொன்னார்? சொல்லுங்கள்</span><small class="ui-en">Tell me what the caller said</small></button>
+          <label for="msgBox" data-ta="அல்லது செய்தியை இங்கே ஒட்டுங்கள்">Or paste the message here</label>
+          <textarea id="msgBox" rows="4"></textarea>
+          <label for="senderBox" data-ta="அனுப்பியவர் (பெயர் அல்லது எண்)">Who sent it (sender name or number)</label>
+          <input id="senderBox" autocomplete="off" placeholder="AD-MYBANK">
+          <div class="row check-actions">
+            <button type="button" id="checkBtn" class="huge primary">
+              <span class="disc" aria-hidden="true"><svg class="ico"><use href="#i-shield"/></svg></span>
+              <span lang="ta" class="ui-ta">இது உண்மையா?</span><small class="ui-en">Is this real?</small></button>
+          </div>
+          <div id="verdict" hidden></div>
+          <div id="realCards" class="cards"></div>
+          <button type="button" class="big wide" data-installed><span lang="ta" class="ui-ta">வாட்ஸ்அப்பில் வந்த பைலை இன்ஸ்டால் செய்தேன்</span><small class="ui-en">I installed a file from WhatsApp</small></button>
+          <details><summary data-ta="குடும்ப ரகசியச் சொல் (குடும்பத்தினர் அமைப்பது)">Family code word (your family sets this)</summary>
+            <label for="codeWord" data-ta="ரகசியச் சொல். இந்தப் போனில் மட்டுமே சேமிக்கப்படும்.">Code word. Saved only on this phone.</label>
+            <input id="codeWord" autocomplete="off">
+            <label for="familyPhone" data-ta="நம்பகமான குடும்ப உறுப்பினரின் உண்மையான எண்">A trusted family member’s real phone number</label>
+            <input id="familyPhone" inputmode="tel" autocomplete="off">
+          </details>
+          <details><summary data-ta="குடும்பம் சரிபார்த்த அனுப்புநர்கள்">Family-verified senders (your family edits this)</summary>
+            <label for="trustBox" data-ta="ஒரு வரிக்கு ஒரு அனுப்புநர். குடும்பத்தினர் சரிபார்த்தவர்களை மட்டும் சேர்க்கவும்.">One sender per line. Starts empty: add only senders your family has checked.</label>
+            <textarea id="trustBox" rows="4" placeholder="AD-MYBANK"></textarea>
+          </details>
+        </div>
+      </section>
+    </div>
+
+    <aside class="trace" aria-label="How GrandCheck decided">
+      <h2>How GrandCheck decided</h2>
+      <p id="score" class="score"></p>
+      <p class="small">Plain code, no AI model. Every rule it applied:</p>
+      <ol id="trace"></ol>
+    </aside>
+  </main>
+
+  <footer>
+    <label for="lang" data-ta="பேசும் மொழி">Speech language</label>
+    <select id="lang">
+      <option value="ta-IN">Tamil</option>
+      <option value="hi-IN">Hindi (listens in Hindi; replies follow the screen language)</option>
+      <option value="en-IN">English</option>
+    </select>
+    <p class="small" data-ta="API சாவி, கணக்கு, GrandCheck சர்வர் எதுவும் இல்லை. உங்கள் விவரங்கள் இந்த உலாவியில் மட்டுமே சேமிக்கப்படும். குரல் சேவைக்கு இணையம் தேவை.">No API keys, no account, no GrandCheck server. Your case is saved only in this browser. Voice is processed by your browser’s speech service and needs internet.</p>
+  </footer>
+
+  <dialog id="pilot" aria-labelledby="pilotTitle">
+    <div class="pilothead" aria-live="polite" aria-atomic="true">
+      <p id="pilotCount" class="small"></p>
+      <div class="progress" aria-hidden="true"></div>
+      <h2 id="pilotTitle"></h2>
+      <div id="pilotBig" class="pilotbig"></div>
+    </div>
+    <div class="row pilotnav">
+      <button type="button" id="pilotBack" class="big"><svg class="ico" aria-hidden="true"><use href="#i-back"/></svg><span lang="ta" class="ui-ta">முந்தையது</span><small class="ui-en">Back</small></button>
+      <button type="button" id="pilotRead" class="big"><svg class="ico" aria-hidden="true"><use href="#i-speaker"/></svg><span lang="ta" class="ui-ta">சத்தமாகப் படி</span><small class="ui-en">Read aloud</small></button>
+      <button type="button" id="pilotNext" class="big primary"><svg class="ico" aria-hidden="true"><use href="#i-next"/></svg><span lang="ta" class="ui-ta">அடுத்தது</span><small class="ui-en">Next</small></button>
+    </div>
+    <div class="row pilotend">
+      <a class="btn big call" href="tel:1930"><svg class="ico" aria-hidden="true"><use href="#i-phone"/></svg><span lang="ta" class="ui-ta">1930-க்கு அழை</span><small class="ui-en">Call 1930</small></a>
+      <button type="button" id="pilotClose" class="big"><span lang="ta" class="ui-ta">மூடு</span><small class="ui-en">Close</small></button>
+    </div>
+    <p class="small" data-ta="போன் அழைப்பின் போது மைக் அழைப்புக்கே சொந்தம். இந்தப் பொத்தான்களைப் பயன்படுத்தி, போனை ஸ்பீக்கரில் வையுங்கள்.">During a phone call the microphone belongs to the call, so use these buttons and put the phone on speaker.</p>
+  </dialog>
+
+  <dialog id="choice" aria-labelledby="choiceTitle">
+    <h2 id="choiceTitle"><span lang="ta" class="ui-ta">ஏற்கனவே ஒரு புகார் உள்ளது</span><small class="ui-en">A case is already open. What is this SMS?</small></h2>
+    <p id="choiceText" class="small"></p>
+    <div class="row">
+      <button type="button" id="choiceAdd" class="big primary" data-ta="இன்னொரு பணமாகச் சேர்">Add as another payment</button>
+      <button type="button" id="choiceReplace" class="big" data-ta="முதல் பணத்தை மாற்று">Replace the first payment</button>
+      <button type="button" id="choiceNew" class="big" data-ta="புதிய புகார் தொடங்கு">Start a new case</button>
+      <button type="button" id="choiceCancel" class="big quiet" data-ta="ரத்து செய்">Cancel</button>
+    </div>
+  </dialog>
+
+  <div id="printArea" aria-hidden="true"></div>
+  <div id="toast" role="status" hidden></div>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

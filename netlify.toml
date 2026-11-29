@@ -1,0 +1,8 @@
+[build]
+  publish = "app"
+
+# A share that reaches the server (app not installed) is sent back to the start page.
+[[redirects]]
+  from = "/share"
+  to = "/"
+  status = 302

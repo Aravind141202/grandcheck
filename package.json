@@ -1,0 +1,8 @@
+{
+  "name": "grandcheck-golden-hour",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Voice-first cyber fraud reporting in the golden hour. Runs with zero API keys.",
+  "scripts": { "test": "node --check app/js/app.js && node --check app/js/voice.js && node --check app/js/safety.js && node --check app/sw.js && node --test tests/core.test.js tests/features.test.js tests/review.test.js tests/round2.test.js" }
+}

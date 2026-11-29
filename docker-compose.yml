@@ -1,0 +1,6 @@
+# One command: docker compose up   then open http://localhost:8080
+services:
+  web:
+    build: .
+    ports:
+      - "8080:80"
