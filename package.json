@@ -5,9 +5,10 @@
   "type": "module",
   "description": "Voice-first cyber fraud reporting in the golden hour. Runs with zero API keys; AI listening is optional.",
   "scripts": {
-    "test": "node --check app/js/app.js && node --check app/js/voice.js && node --check app/js/safety.js && node --check app/js/explain.js && node --check app/js/progress.js && node --check app/sw.js && node --check app/js/ai.js && node --check server/understand.mjs && node --check server/serve.mjs && node --check app/js/commands.js && node --check app/js/guided.js && node --test tests/core.test.js tests/features.test.js tests/review.test.js tests/round2.test.js tests/voice.test.js tests/companion.test.js tests/ai.test.js tests/unseen.test.js tests/handsfree.test.js"
+    "test": "node --check app/js/app.js && node --check app/js/voice.js && node --check app/js/safety.js && node --check app/js/explain.js && node --check app/js/progress.js && node --check app/sw.js && node --check app/js/ai.js && node --check server/understand.mjs && node --check server/serve.mjs && node --check server/budget.mjs && node --check app/js/commands.js && node --check app/js/guided.js && node --test tests/core.test.js tests/features.test.js tests/review.test.js tests/round2.test.js tests/voice.test.js tests/companion.test.js tests/ai.test.js tests/unseen.test.js tests/handsfree.test.js tests/budget.test.js"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.14.0"
+    "@anthropic-ai/sdk": "^1.14.0",
+    "@netlify/blobs": "^11.1.12"
   }
 }

@@ -2,12 +2,16 @@
 import { hideNumbers, validStory, validCheck } from './aifields.js';
 
 const URL_PATH = '/api/understand';
+const SERVICES = { deepseek: 'DeepSeek', anthropic: 'Anthropic' }; // only these names are ever shown
 
-// True only when a server with a key is there. A plain file server or Docker without a key says no.
+// The name of the AI service when a server with a key is there (true if it does not name one).
+// A plain file server or Docker without a key says false; null means the spending limit stops it.
 export async function aiReady() {
   try {
     const res = await fetch(URL_PATH, { signal: AbortSignal.timeout(4000) });
-    return res.ok && (await res.json()).ready === true;
+    const state = res.ok ? await res.json() : null;
+    if (state?.ready === true) return SERVICES[state.service] || true;
+    return state?.reason ? null : false;
   } catch { return false; }
 }
 

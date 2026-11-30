@@ -16,6 +16,7 @@ test('OTPs, long numbers and payment IDs are hidden before anything is sent', ()
 
 test('without a key the listener says so', async () => {
   delete process.env.ANTHROPIC_API_KEY;
+  delete process.env.DEEPSEEK_API_KEY;
   assert.deepEqual((await handle({ method: 'GET' })).body, { ready: false, model: null });
   assert.deepEqual(await post({ task: 'story', text: 'hello' }), { status: 503, body: { error: 'key not set' } });
 });
@@ -69,4 +70,46 @@ test('the bank SMS still wins over an amount the AI heard', () => {
   applyStory(c, 'forty grand went', Date.now(), { amount: 40000 });
   assert.equal(c.amount, 48500);
   assert.equal(c.mismatch.spoken, 40000);
+});
+
+// The real SDK, with the network replaced: what would actually be sent to DeepSeek, and what is believed back.
+async function withDeepSeek(reply, run) {
+  const real = globalThis.fetch, sent = [], saved = { ...process.env };
+  process.env.DEEPSEEK_API_KEY = 'test-deepseek-key';
+  process.env.ANTHROPIC_API_KEY = 'test-other-key';
+  process.env.ANTHROPIC_AUTH_TOKEN = 'test-other-token';
+  process.env.ANTHROPIC_BASE_URL = 'https://elsewhere.example';
+  globalThis.fetch = async (url, init) => {
+    sent.push({ url: String(url), headers: new Headers(init.headers), body: JSON.parse(init.body) });
+    return Response.json({ id: 'm', type: 'message', role: 'assistant', model: 'deepseek-flash', stop_reason: reply.stop || 'end_turn', content: [{ type: 'text', text: reply.text }], usage: { input_tokens: 1, output_tokens: 1 } });
+  };
+  try { await run(sent); } finally {
+    globalThis.fetch = real;
+    for (const k of ['DEEPSEEK_API_KEY', 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL']) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+  }
+}
+const ask = (task, text) => handle({ method: 'POST', body: JSON.stringify({ task, text }) });
+
+test('a DeepSeek key sends only that key, only to DeepSeek, with numbers hidden', async () => {
+  await withDeepSeek({ text: '```json\n{"amount_rupees": 40000, "scam_type": "kyc", "same_payment_answer": "none", "yes_no_answer": "none"}\n```' }, async sent => {
+    assert.deepEqual((await handle({ method: 'GET' })).body, { ready: true, model: 'deepseek-flash', service: 'deepseek' });
+    const res = await ask('story', 'forty thousand went, he is on 9876543210');
+    assert.deepEqual(res.body.result, { amount: 40000, scam: 'kyc', answer: null, reply: null });
+    const [{ url, headers, body }] = sent;
+    assert.equal(url, 'https://api.deepseek.com/anthropic/v1/messages');
+    assert.equal(headers.get('authorization'), 'Bearer test-deepseek-key'); // DeepSeek accepts this header
+    assert.ok(!JSON.stringify([...headers]).includes('test-other'));
+    assert.deepEqual(body.thinking, { type: 'disabled' });
+    assert.equal(body.output_config, undefined);
+    assert.match(body.system, /JSON object/);
+    assert.match(body.system, /"digital_arrest"/);
+    assert.ok(!JSON.stringify(body).includes('9876543210'));
+  });
+});
+
+test('an unreadable or empty answer is never taken as "no scam"', async () => {
+  for (const reply of [{ text: 'I think it is fine.' }, { text: '{}' }, { text: '{"is_scam": "no"}' }, { text: '{"is_scam": false, "reason": "none"}', stop: 'max_tokens' }, { text: '' }]) {
+    await withDeepSeek(reply, async () => assert.equal((await ask('check', 'hello there')).status, 502, reply.text));
+  }
+  await withDeepSeek({ text: '{"is_scam": true, "reason": "pay_first"}' }, async () => assert.deepEqual((await ask('check', 'pay first')).body.result, { scam: true, reason: 'pay_first' }));
 });

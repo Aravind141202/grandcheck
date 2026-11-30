@@ -34,13 +34,14 @@ Open **http://localhost:8080**. You need no `.env` file, API key or `npm install
 
 | | What happens |
 |---|---|
-| Free speech | Her words go to a small server function, which asks Claude Haiku 5.5 for four fields only: amount, scam type, her answer to the amount question, and her answer to a yes/no question. Each is checked. The AI fills only what the rules did not find; if both found different amounts, she is asked. The bank SMS still wins. |
+| Free speech | Her words go to a small server function, which asks an AI model (DeepSeek `deepseek-flash`, or Claude Haiku 5.5) for four fields only: amount, scam type, her answer to the amount question, and her answer to a yes/no question. Each is checked. The AI fills only what the rules did not find; if both found different amounts, she is asked. The bank SMS still wins. |
 | Message check | When the rules do not already say high risk, the AI gives a second opinion. It can **raise** the warning, never clear one, and the line she hears is picked from fixed text. |
-| Privacy | The screen says words go to an AI service and has an off switch. OTPs, PINs, 9+ digit numbers and payment IDs are hidden before sending, on the phone and again on the server. |
+| Privacy | The screen says words go to an AI service, names it, and has an off switch. OTPs, PINs, 9+ digit numbers and payment IDs are hidden before sending, on the phone and again on the server. |
 | If it fails | No key, offline, slow or over the limit: the rules carry on. |
+| Spending cap | The app stops calling the AI at **US$1** in total. It sets money aside before each call, counts at the highest listed price, and keeps the total in Netlify Blobs. If the total cannot be read, no call is made. With Docker the total restarts when the server does. |
 | Hands-free | Press **Talk to me: one tap, then just speak**, or tick **Hands-free**. The mic opens after each reply. Off by default. |
 
-On Netlify the AI Gateway supplies the key. With Docker the app starts without one and says **key not set**. To try it locally, put your own `ANTHROPIC_API_KEY` in `.env` (see `.env.example`) and run `docker compose up --build`.
+The app starts without a key and says **key not set**. To turn the AI on, set `DEEPSEEK_API_KEY` or `ANTHROPIC_API_KEY` (DeepSeek is used if both are set): locally in `.env` (see `.env.example`) before `docker compose up --build`, or in the hosting project's environment variables.
 
 ## Voice only, after one tap
 
@@ -117,8 +118,8 @@ On a desktop, you can try the receiving screen with [this sample link](http://lo
 | Public GitHub | The project is to be submitted as a public repository. | Open the repository link while signed out. |
 | `docker-compose.yml` | `web` (nginx, port 8080) serves the app; `api` is the optional AI listener. | `docker-compose.yml`, `Dockerfile`, `Dockerfile.api`, `nginx.conf` |
 | Starts with no secret keys | Rules run in the browser; voice uses the browser's Web Speech API. The AI listener reports "key not set". | Run `docker compose up` with no `.env` file. |
-| `.env.example` | Lists the one optional variable, `ANTHROPIC_API_KEY`, with no value. | `.env.example` |
-| 300+ lines of own code | Over 1,000 non-blank, non-comment lines of app JavaScript, not counting HTML, CSS or tests. The app itself uses no third-party libraries; the AI listener uses the official Anthropic SDK. | `app/js/`, `app/sw.js` |
+| `.env.example` | Lists the two optional variables, `DEEPSEEK_API_KEY` and `ANTHROPIC_API_KEY`, with no values. | `.env.example` |
+| 300+ lines of own code | Over 1,000 non-blank, non-comment lines of app JavaScript, not counting HTML, CSS or tests. The app itself uses no third-party libraries; the AI listener uses the official Anthropic SDK and, on Netlify, `@netlify/blobs`. | `app/js/`, `app/sw.js` |
 
 ## Project layout
 
@@ -163,11 +164,11 @@ python tests/e2e.py
 
 | Environment | What ran | Result |
 |---|---|---|
-| Node 22.12.0 | `npm test`: syntax checks and unit tests | 103 of 103 tests passed |
+| Node 22.12.0 | `npm test`: syntax checks and unit tests | 111 of 111 tests passed |
 | Chrome desktop, 1366px, Playwright, app served by Docker nginx | First screen, English and Tamil screens, demo flow, amount question, advice cards, message check, shared-text safety, simulated share POST, offline reload, What’s left, plain-words messages, larger text | 80 of 80 checks passed |
 | Same Chrome, 375px viewport emulation | Same checks, plus the phone header and folded rules panel | 83 of 83 checks passed |
 | Same Chrome, stand-in speech engine and microphone | Late-loading voices, long replies, no Tamil voice, unsupported browser, blocked mic, offline, no stray text | 21 of 21 checks passed |
-| Same Chrome, stand-in AI answers | No key, filling gaps, hidden numbers, failure fallback, second opinion, off switch, hands-free | 14 of 14 checks passed |
+| Same Chrome, stand-in AI answers | No key, filling gaps, hidden numbers, failure fallback, second opinion, off switch, hands-free | 16 of 16 checks passed |
 | Chrome on a Windows laptop, real speech engine | The three-part opening reply, spoken in English (this laptop has no Tamil voice) | Played to the end |
 | Real phone | Not tested | None |
 | Same Chrome, scripted speech | One tap, then voice only: hang-up, story, yes/no questions, cards, message check, stop, silence, two readings of a sum | 14 of 14 checks passed |
@@ -218,7 +219,7 @@ The rules were then widened, and those scam messages are now flagged. That does 
 ## Privacy
 
 - No account. The only server code is the AI listener. It keeps nothing and logs only the kind of failure, never her words.
-- With **AI help** on and a key available, what she says or checks is sent through that listener to Anthropic (on Netlify, through its AI Gateway), after OTPs, PINs, 9+ digit numbers and payment IDs are hidden. Names and other details in the words are not hidden. Turn the switch off to send nothing.
+- With **AI help** on and a key available, what she says or checks is sent through that listener to the service whose key is set (DeepSeek or Anthropic; DeepSeek is a company based in China), after OTPs, PINs, 9+ digit numbers and payment IDs are hidden. Names and other details in the words are not hidden. Turn the switch off to send nothing.
 - The case is stored in this browser's `localStorage`, as are the family-verified sender list, family code word, family phone number, screen language, speech language and text size. The case includes the steps and evidence she has ticked. **Reset** removes the case only.
 - The family code word is stored as plain text so it can be shown again. Do not reuse a PIN or password as the code word.
 - OTPs, PINs, CVVs, passwords and card numbers are masked by pattern before the case is saved. Pattern masking can still miss a secret said in an unusual way. Never say or paste a secret.

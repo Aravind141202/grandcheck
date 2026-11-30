@@ -1,11 +1,39 @@
 // The AI listener. Netlify runs it as a function; Docker runs it with server/serve.mjs.
-// On Netlify the AI Gateway supplies the key. Elsewhere it needs ANTHROPIC_API_KEY, and without one
-// it answers "key not set" and the app carries on with its rules.
+// It uses DeepSeek (DEEPSEEK_API_KEY) or Claude (ANTHROPIC_API_KEY, which Netlify's AI Gateway can
+// supply on plans that include it). Without a key it answers "key not set" and the app uses its rules.
 import Anthropic from '@anthropic-ai/sdk';
 import { SCAM_IDS, ANSWERS, REASONS, MAX_TEXT, hideNumbers, validStory, validCheck } from '../app/js/aifields.js';
 import { PROBES } from '../app/js/guided.js';
+import { worstCost, usedCost, MOST_OUTPUT } from './budget.mjs';
 
 export const MODEL = 'claude-haiku-5-5';
+export const DEEPSEEK_MODEL = 'deepseek-flash';
+
+// Which service the environment has a key for. A DeepSeek key was set on purpose, so it comes first.
+export function service(env = process.env) {
+  if (env.DEEPSEEK_API_KEY) return { id: 'deepseek', model: DEEPSEEK_MODEL };
+  if (env.ANTHROPIC_API_KEY) return { id: 'anthropic', model: MODEL };
+  return null;
+}
+
+// DeepSeek speaks the same Messages format at its own address. Only its own key is ever sent there.
+function connect(id) {
+  const limits = { timeout: 5500, maxRetries: 0 };
+  return id === 'deepseek'
+    ? new Anthropic({ ...limits, baseURL: 'https://api.deepseek.com/anthropic', apiKey: process.env.DEEPSEEK_API_KEY, authToken: null })
+    : new Anthropic(limits);
+}
+
+// DeepSeek has no setting that forces a JSON shape, so the shape is described to it in words.
+// Either way, every value is checked again before it is used.
+const shape = ({ properties }) => Object.entries(properties)
+  .map(([name, p]) => `"${name}": ${p.enum ? `one of ${p.enum.map(v => `"${v}"`).join(', ')}` : p.type === 'boolean' ? 'true or false' : 'a whole number'}`)
+  .join('; ');
+
+function readJson(text) {
+  const found = text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);
+  try { return JSON.parse(found); } catch { return null; }
+}
 
 const object = properties => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 
@@ -36,19 +64,21 @@ const TASKS = {
 };
 
 // The question is looked up here from its short name, so a caller cannot put its own text into it.
-export async function ask(task, text, asked = false, client = null, probe = '') {
+export async function ask(task, text, asked = false, client = null, probe = '', onUsage = () => {}) {
   const { system, schema } = TASKS[task];
-  const api = client || new Anthropic({ timeout: 5500, maxRetries: 0 });
+  const using = service()?.id || 'anthropic';
+  const api = client || connect(using);
   const said = hideNumbers(text);
-  const response = await api.messages.create({
-    model: MODEL,
-    max_tokens: 1024,
-    system,
-    output_config: { effort: 'low', format: { type: 'json_schema', schema } },
-    messages: [{ role: 'user', content: JSON.stringify(task === 'story' ? { just_asked_same_payment: !!asked, just_asked_yes_no: PROBES.find(p => p.id === probe)?.en || '', said } : { message: said }) }],
-  });
-  if (response.stop_reason !== 'end_turn') return null; // refused or cut short: the rules carry on
-  const raw = JSON.parse(response.content.find(b => b.type === 'text').text);
+  const messages = [{ role: 'user', content: JSON.stringify(task === 'story' ? { just_asked_same_payment: !!asked, just_asked_yes_no: PROBES.find(p => p.id === probe)?.en || '', said } : { message: said }) }];
+  const response = await api.messages.create(using === 'deepseek'
+    ? { model: DEEPSEEK_MODEL, max_tokens: MOST_OUTPUT.deepseek, temperature: 0, thinking: { type: 'disabled' }, system: `${system} Answer with one JSON object and nothing else. Its fields: ${shape(schema)}.`, messages }
+    : { model: MODEL, max_tokens: MOST_OUTPUT.anthropic, system, output_config: { effort: 'low', format: { type: 'json_schema', schema } }, messages });
+  onUsage(response.usage);
+  // Refused or cut short: the rules carry on.
+  if (using === 'deepseek' ? ['refusal', 'max_tokens'].includes(response.stop_reason) : response.stop_reason !== 'end_turn') return null;
+  const raw = readJson(response.content.filter(b => b.type === 'text').map(b => b.text).join(''));
+  // An answer without the one field that matters is no answer, never a "no scam found".
+  if (!raw || (task === 'check' && typeof raw.is_scam !== 'boolean')) return null;
   return task === 'story' ? validStory(raw, said) : validCheck(raw);
 }
 
@@ -62,9 +92,23 @@ function busy(now = Date.now()) {
 }
 
 // `host` and `origin` stop other websites from spending the key through a visitor's browser.
-export async function handle({ method, body = '', origin = '', host = '' }, client = null) {
-  const ready = !!(client || process.env.ANTHROPIC_API_KEY);
-  if (method === 'GET') return { status: 200, body: { ready, model: ready ? MODEL : null } };
+// `budget` is the spending cap; both servers pass one.
+export async function handle({ method, body = '', origin = '', host = '' }, client = null, budget = null) {
+  const using = service() || (client ? { id: 'anthropic', model: MODEL } : null);
+  const ready = !!using;
+  if (method === 'GET') {
+    if (!ready) return { status: 200, body: { ready, model: null } };
+    const open = { ready, model: using.model, service: using.id };
+    if (!budget) return { status: 200, body: open };
+    try {
+      const spent = await budget.spent();
+      const money = { spent_usd: spent / 1e6, cap_usd: budget.cap / 1e6 };
+      return { status: 200, body: spent + worstCost(using.id) > budget.cap ? { ready: false, model: null, reason: 'limit', ...money } : { ...open, ...money } };
+    } catch (err) {
+      console.error('spending total unavailable:', err?.name || 'error');
+      return { status: 200, body: { ready: false, model: null, reason: 'limit unavailable' } };
+    }
+  }
   if (method !== 'POST') return { status: 405, body: { error: 'use POST' } };
   if (origin && host && !origin.endsWith(`//${host}`)) return { status: 403, body: { error: 'wrong origin' } };
   if (!ready) return { status: 503, body: { error: 'key not set' } };
@@ -74,8 +118,21 @@ export async function handle({ method, body = '', origin = '', host = '' }, clie
   const { task, text, asked, probe } = input || {};
   if (!Object.hasOwn(TASKS, task) || typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT) return { status: 400, body: { error: 'bad request' } };
   if (busy()) return { status: 429, body: { error: 'busy' } };
+  const aside = worstCost(using.id);
+  if (budget) {
+    try {
+      if (!(await budget.reserve(aside))) return { status: 429, body: { error: 'spending limit reached' } };
+    } catch (err) {
+      console.error('spending total unavailable:', err?.name || 'error');
+      return { status: 503, body: { error: 'spending limit unavailable' } };
+    }
+  }
   try {
-    const result = await ask(task, text, asked, client, probe);
+    let usage = null;
+    const result = await ask(task, text, asked, client, probe, u => { usage = u; });
+    // Give back what was not used. If that fails, the larger amount stays counted.
+    const used = usedCost(using.id, usage);
+    if (budget && used !== null) await budget.settle(used - aside).catch(() => {});
     return result ? { status: 200, body: { result } } : { status: 502, body: { error: 'no answer' } };
   } catch (err) {
     // The kind of failure only: her words are never logged.

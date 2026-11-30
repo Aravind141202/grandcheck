@@ -357,11 +357,13 @@ function obey(text, others = []) {
 let aiThere = false;
 const aiOn = () => aiThere && $('#aiToggle').checked && navigator.onLine !== false;
 function aiNote() {
-  const note = !aiThere ? { ta: 'AI உதவி: சாவி அமைக்கப்படவில்லை. உள்ளமைந்த விதிகள் வேலை செய்கின்றன.', en: 'AI listening: key not set. The built-in rules are working.' }
-    : $('#aiToggle').checked ? { ta: 'AI உதவி இயக்கத்தில். நீங்கள் சொல்வது AI சேவைக்கு அனுப்பப்படும்; OTP, PIN, நீண்ட எண்கள் முதலில் மறைக்கப்படும்.', en: 'AI listening is on. Your words go to an AI service; OTPs, PINs and long numbers are hidden first.' }
+  const named = typeof aiThere === 'string' ? ` (${aiThere})` : '';
+  const note = aiThere === null ? { ta: 'AI உதவி: செலவு வரம்பு காரணமாக இப்போது இல்லை. உள்ளமைந்த விதிகள் வேலை செய்கின்றன.', en: 'AI listening is off because of its spending limit. The built-in rules are working.' }
+    : !aiThere ? { ta: 'AI உதவி: சாவி அமைக்கப்படவில்லை. உள்ளமைந்த விதிகள் வேலை செய்கின்றன.', en: 'AI listening: key not set. The built-in rules are working.' }
+    : $('#aiToggle').checked ? { ta: `AI உதவி இயக்கத்தில். நீங்கள் சொல்வது AI சேவைக்கு${named} அனுப்பப்படும்; OTP, PIN, நீண்ட எண்கள் முதலில் மறைக்கப்படும்.`, en: `AI listening is on. Your words go to an AI service${named}; OTPs, PINs and long numbers are hidden first.` }
     : { ta: 'AI உதவி அணைக்கப்பட்டுள்ளது. எதுவும் AI-க்கு அனுப்பப்படாது.', en: 'AI listening is off. Nothing is sent to the AI.' };
   $('#aiNote').replaceChildren(...bi(note.ta, note.en));
-  $('#aiNote').dataset.ready = String(aiThere);
+  $('#aiNote').dataset.ready = String(!!aiThere);
   $('#aiToggle').disabled = !aiThere;
 }
 
