@@ -190,7 +190,7 @@ const MULT = {
 const UNITS_TA = [[1, 'ஒன்று ஒன்னு ஒண்ணு'], [2, 'இரண்டு ரெண்டு'], [3, 'மூன்று மூணு'], [4, 'நான்கு நாலு'], [5, 'ஐந்து அஞ்சு'],
   [6, 'ஆறு'], [7, 'ஏழு'], [8, 'எட்டு'], [9, 'ஒன்பது ஒம்பது ஒம்போது']];
 const TEENS_TA = [[10, 'பத்து'], [11, 'பதினொன்று பதினொன்னு பதினொண்ணு பதினொரு'], [12, 'பன்னிரண்டு பன்னிரெண்டு பன்னெண்டு'],
-  [13, 'பதின்மூன்று பதிமூன்று பதிமூணு'], [14, 'பதினான்கு பதினாலு'], [15, 'பதினைந்து பதினஞ்சு'], [16, 'பதினாறு'], [17, 'பதினேழு'],
+  [13, 'பதின்மூன்று பதிமூன்று பதிமூணு'], [14, 'பதினான்கு பதினாலு'], [15, 'பதினைந்து பதினஞ்சு பதினைஞ்சு'], [16, 'பதினாறு'], [17, 'பதினேழு'],
   [18, 'பதினெட்டு'], [19, 'பத்தொன்பது பத்தொம்பது']];
 // Each ten: its full forms, then the stems that join to "து", "தி" or the next digit.
 const TENS_TA = [[20, 'இருபது இருவது', 'இருபத்த இருவத்த'], [30, 'முப்பது', 'முப்பத்த'], [40, 'நாற்பது நாப்பது', 'நாற்பத்த நாப்பத்த'],
@@ -223,6 +223,7 @@ const TAMIL_NUMBERS = (() => {
 const THOUSAND_STEMS = { 'ஓர': 1, 'ஈர': 2, 'மூவ': 3, 'ஐய': 5 };
 // The same joined forms written in English letters: "naapathi", "ettaayiram".
 const TANGLISH = { onnu: 1, rendu: 2, moonu: 3, naalu: 4, anju: 5, aaru: 6, ezhu: 7, ettu: 8, ombathu: 9, onbathu: 9, ombodhu: 9, pathu: 10 };
+const TENS_LATIN = { irupath: 20, iruvath: 20, muppath: 30, naapath: 40, narpath: 40, ambath: 50, aimbath: 50 };
 const HUNDRED_WORD = /(நூறு|நூற்று|நூற்றி|நூத்தி|நூத்து|ூறு|ூத்தி|ூற்றி|ூற்று)$/;
 
 // Tamil number words become digits, and "thousand" / "lakh" are written one way.
@@ -242,6 +243,8 @@ export function tamilNumbers(text) {
       const n = TAMIL_NUMBERS.get(`${stem}ு`) ?? THOUSAND_STEMS[stem];
       if (n !== undefined) return swapIn(`${n} ஆயிரம்`);
     }
+    const both = word.toLowerCase().match(/^(irupath|iruvath|muppath|naapath|narpath|ambath|aimbath)(onn|rend|moon|naal|anj|aar|ezh|ett|ombath)a{1,2}yiram$/); // "irupathanjayiram"
+    if (both) return swapIn(`${TENS_LATIN[both[1]] + TANGLISH[`${both[2]}u`]} aayiram`);
     const latin = word.toLowerCase().match(/^([a-z]+?)a{1,2}yiram$/);
     if (latin && TANGLISH[`${latin[1]}u`]) return swapIn(`${TANGLISH[`${latin[1]}u`]} aayiram`);
     const unit = /^ஆயிர/.test(word) ? 'ஆயிரம்' : /^(லட்ச|லக்ஷ)/.test(word) ? 'லட்சம்' : null;
@@ -256,6 +259,8 @@ export function tamilNumbers(text) {
   return out.join(' ');
 }
 const ONE_BEFORE_MULT = ['oru', 'ஒரு', 'ek'];
+const HINDI_LATIN = { do: 2, teen: 3, char: 4, chaar: 4, paanch: 5, panch: 5, che: 6, chhe: 6, saat: 7, aath: 8, nau: 9, das: 10, bees: 20, pachees: 25, tees: 30, chalis: 40, chaalis: 40, pachas: 50, pachaas: 50 };
+const FRACTION = { 'साढे': 0.5, 'saadhe': 0.5, 'sadhe': 0.5, 'सवा': 0.25, 'sawa': 0.25 };
 
 // Turn digit words into digits so "ettu ombodhu" -> "8 9"; keeps everything else.
 export function wordsToDigits(text) {
@@ -279,10 +284,12 @@ export function spokenAmounts(text) {
     .replace(/\b\d{1,2}:\d{2}\b|\b\d{1,2}(?=\s*(?:mani\b|மணி|baje\b|बजे|o'?clock|am\b|pm\b))/g, ' ') // clock times
     .replace(/(?:a\/c|acct|account)\s*(?:number|no\.?|ending(?: with)?)\s*[x*]*\d{3,6}/g, ' ')
     .replace(/़/g, '')                                                     // Hindi nukta: हज़ार = हजार
+    .replace(/\band a half(?=\s+(?:thousand|lakh|crore))/g, 'point5')          // "twelve and a half thousand"
     .replace(/₹|\brs\b\.?|rupees?|ரூபாய்|roobai|रुपये|रुपए/g, ' ');
   const toks = t.split(/\s+/).filter(Boolean).map(x => x.replace(/[^\wऀ-ॿ஀-௿.]/g, '').replace(/\.$/, ''));
   const found = [];
   let total = null, small = null;   // total = thousands/lakhs part, small = the part below 1000
+  let extra = 0;                    // "साढ़े सात" is seven and a half, "सवा सात" seven and a quarter
   const finish = () => {
     if (total !== null || small !== null) {
       const v = (total || 0) + (small || 0);
@@ -290,10 +297,17 @@ export function spokenAmounts(text) {
     }
     total = null; small = null;
   };
-  toks.forEach((w, i) => {
-    if (/^\d+(\.\d+)?$/.test(w)) {
-      const n = parseFloat(w);
-      const joins = (small % 10 === 0 && small < 100 && n < 10) || (small >= 100 && small % 100 === 0 && n < 100);
+  toks.forEach((token, i) => {
+    // Hindi counts in English letters; "do" is a number only before "lakh" or "hazar".
+    const w = token in HINDI_LATIN && toks[i + 1] in MULT ? String(HINDI_LATIN[token]) : token;
+    if (w === 'point5') { if (small !== null) small += 0.5; }
+    else if (w in FRACTION) {
+      if (toks[i + 1] in MULT) small = 1 + FRACTION[w]; else extra = FRACTION[w];
+    } else if (/^\d+(\.\d+)?$/.test(w) || (extra && w in TENS && TENS[w] < 100)) {
+      const n = (/^\d/.test(w) ? parseFloat(w) : TENS[w]) + extra;
+      extra = 0;
+      const joins = (small % 10 === 0 && small < 100 && n < 10) || (small >= 100 && small % 100 === 0 && n < 100)
+        || (small >= 100 && small % 100 >= 20 && small % 10 === 0 && n < 10);        // "990 9" -> 999
       if (small !== null && joins && Number.isInteger(n)) small += n;               // "40 8" -> 48, "100 50" -> 150
       else if (small !== null) { finish(); small = n; }
       else small = n;

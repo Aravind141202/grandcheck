@@ -4,3 +4,10 @@ services:
     build: .
     ports:
       - "8080:80"
+  # Optional AI listener. Without a key it only answers "key not set" and the rules do all the work.
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    environment:
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}

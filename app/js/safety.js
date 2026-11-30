@@ -11,9 +11,14 @@ export function stripWarnings(text) {
   return lower(text)
     .replace(/(do not|don't|never|dont|will not|won't)\s+(ever\s+)?(ask|asks|share|tell|give|disclose|dial|install|download)(?:(?!\bbut\b|\bsend\b)[^.!;])*/g, ' ')
     .replace(/if (anyone|someone|somebody) asks[^.!;,]*/g, ' ')
-    .replace(/[^.!?,;]*(சொல்லாத|சொல்ல வேண்டாம்|பகிராத|பகிர வேண்டாம்|அனுப்பாத|அனுப்ப வேண்டாம்|கேட்க மாட்ட|கேட்பதில்லை|கேட்காது)[^.!?;]*/g, ' ')
-    .replace(/[^.!?,;।]*(न बताएं|न बताये|न बताए|मत बता|ना बताएं|साझा न करें|शेयर न करें|न भेजें|मत भेज|नहीं मांग|नहीं पूछ)[^.!?;।]*/g, ' ');
+    // A Tamil or Hindi "do not" clause is a warning only when it protects something. "Do not tell
+    // anyone" inside a threat is the opposite, so the rest of that sentence must stay.
+    .replace(/[^.!?,;]*(சொல்லாத|சொல்லாதீ|சொல்ல வேண்டாம்|பகிராத|பகிர வேண்டாம்|அனுப்பாத|அனுப்ப வேண்டாம்|கேட்க மாட்ட|கேட்பதில்லை|கேட்காது)[^.!?;]*/g, warningOnly)
+    .replace(/[^.!?,;।]*(न बताएं|न बताये|न बताए|मत बता|ना बताएं|साझा न करें|शेयर न करें|न भेजें|मत भेज|नहीं मांग|नहीं पूछ)[^.!?;।]*/g, warningOnly);
 }
+const PROTECTED = /otp|\bpin\b|cvv|password|kyc|\*\d|link|\bapp\b|apk|card|ஓடிபி|பின்|கடவுச்|கார்டு|ரகசிய|லிங்க்|ஆப்|பணம்|விவர|ओटीपी|पिन|पासवर्ड|लिंक|पैसे|पैसा|जानकारी/;
+const JUST_SENT = /otp|\bpin\b|cvv|password|ஓடிபி|பின் |ओटीपी|पिन/; // "Your OTP is … . Tell nobody."
+const warningOnly = (clause, word, at, whole) => (PROTECTED.test(clause) || JUST_SENT.test(whole.slice(Math.max(0, at - 90), at)) ? ' ' : clause);
 
 // *21*, *401*, *61*, *67* send her calls (and call-back OTPs) to someone else.
 export function forwardingCode(text) {
@@ -35,14 +40,14 @@ export const mentionsAutoPay = text => /auto\s?-?pay|e-?mandate|\bmandate\b|ஆ�
 // She is being told that a PIN is needed to get money. It never is.
 export const pinToReceive = text => /\bpin\b[^.!?]{0,40}\b(receive|claim|get)\b|\b(receive|claim|get)\b[^.!?]{0,60}\bpin\b|பணம் (வர|பெற)[^.!?]{0,30}(pin|பின்)/.test(lower(text));
 
-const RELATIVE = /\b(grand(son|daughter|pa|ma|child|father|mother)|son|daughter|mom|mum|dad|uncle|aunty|nephew|niece|beta|paati|patti|thatha|amma|appa|peran|pethi|paiyan|magan|magal)\b|பேரன்|பேத்தி|மகன்|மகள்|பையன்|பொண்ணு|அம்மா|அப்பா|தாத்தா|பாட்டி|पोता|पोती|बेटा|बेटे|बेटी|नाती/;
-const MONEY = /money|rupees|\brs\b|₹|gpay|phonepe|paytm|\bpay\b|transfer|\bcash\b|amount|பணம்|ரூபாய்|\bpanam\b|पैसे|पैसा|रुपय|\bpaise\b/;
+const RELATIVE = /\b(grand(son|daughter|pa|ma|child|father|mother)|son|daughter|mom|mum|mummy|mommy|daddy|dad|uncle|aunty|nephew|niece|beta|paati|patti|thatha|amma|appa|peran|pethi|paiyan|magan|magal)\b|பேரன்|பேத்தி|மகன்|மகள்|பையன்|பொண்ணு|அம்மா|அப்பா|தாத்தா|பாட்டி|पोता|पोती|बेटा|बेटे|बेटी|नाती/;
+const MONEY = /send (me )?(rs\.? ?)?\d{3,}|\bupi\b|money|rupees|\brs\b|₹|gpay|phonepe|paytm|\bpay\b|transfer|\bcash\b|amount|பணம்|ரூபாய்|\bpanam\b|पैसे|पैसा|रुपय|\bpaise\b/;
 const TROUBLE = /accident|hospital|police|\bjail\b|arrest|kidnap|emergency|operation|surgery|aspathiri|விபத்து|ஆக்சிடென்ட்|ஆஸ்பத்திரி|ஹாஸ்பிடல்|மருத்துவமனை|போலீஸ்|एक्सीडेंट|एक्सिडेंट|अस्पताल|हॉस्पिटल|पुलिस/;
 // A hospital alone is everyday life; it counts when someone is reporting it or it is urgent.
 const HOSPITAL = /hospital|aspathiri|ஆஸ்பத்திரி|ஹாஸ்பிடல்|மருத்துவமனை|अस्पताल|हॉस्पिटल/g;
 const REPORTED = /called|calling|saying|says|someone|admitted|urgent|சொல்|அனுமதி|कह|भर्ती/;
 const NEW_NUMBER = /new number|lost (my )?phone|pudhu number|புது (நம்பர்|எண்|போன்)|புதிய எண்|नया नंबर/;
-const SECRECY = /do not tell|don't tell|dont tell|keep (it|this) (a )?secret|யாரிடமும் சொல்லாத|கிட்ட சொல்லாத|கிட்ட சொல்ல வேண்டாம்|किसी को मत|मत बताना/;
+const SECRECY = /do not tell|don't tell|dont tell|keep (it|this) (a )?secret|யாரிடமும் சொல்லாத|கிட்ட(யும்)? ?சொல்லாத|கிட்ட(யும்)? ?சொல்ல வேண்டாம்|किसी को मत|मत बताना/;
 const URGENT = /urgent|immediately|right now|உடனே|அவசர|तुरंत|जल्दी|seekiram/;
 
 export const asksSecrecy = text => SECRECY.test(lower(text));

@@ -1,0 +1,46 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Rules on sentences they were not written for
+        run: node bench/run.mjs
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start with no .env and no key
+        run: docker compose up -d --build --wait
+      - name: The page is served and the AI listener says it has no key
+        run: |
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 2 http://localhost:8080/ | grep -q "GrandCheck"
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 2 http://localhost:8080/api/understand | grep -q '"ready":false'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y fonts-noto-core
+      - run: pip install playwright && python -m playwright install --with-deps chromium
+      - name: Browser checks
+        run: python tests/e2e.py screenshots
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots

@@ -1,8 +1,10 @@
 # GrandCheck Golden Hour
 
+[![tests](https://github.com/Aravind141202/grandcheck/actions/workflows/test.yml/badge.svg)](https://github.com/Aravind141202/grandcheck/actions/workflows/test.yml)
+
 **Two clocks decide whether a fraud victim gets money back: the golden hour to freeze it via 1930, and the deadline to tell the bank in writing.**
 
-You share or paste the bank SMS and say what happened in Tamil, Hindi or English. GrandCheck uses plain rules (no AI model of its own) to prepare the 1930 call details, a written bank notice and complaint fields. A second tab, "Is this real?", checks a suspicious message, or what a caller is saying, spoken aloud. Built for the Scaler x Wispr Flow voice-first hackathon.
+You share or paste the bank SMS and say what happened in Tamil, Hindi or English. GrandCheck uses fixed rules to prepare the 1930 call details, a written bank notice and complaint fields. A second tab, "Is this real?", checks a suspicious message, or what a caller is saying, spoken aloud. An optional AI listener helps it understand free speech; **AI listens, rules decide**. Built for the Scaler x Wispr Flow voice-first hackathon.
 
 The screen is in English by default. The **English / தமிழ்** switch at the top shows the screen in Tamil and speaks replies in Tamil.
 
@@ -28,6 +30,39 @@ docker compose up
 
 Open **http://localhost:8080**. You need no `.env` file, API key or `npm install`. [`.env.example`](.env.example) says the same: there are no variables.
 
+## AI listening and hands-free
+
+| | What happens |
+|---|---|
+| Free speech | Her words go to a small server function, which asks Claude Haiku 5.5 for four fields only: amount, scam type, her answer to the amount question, and her answer to a yes/no question. Each is checked. The AI fills only what the rules did not find; if both found different amounts, she is asked. The bank SMS still wins. |
+| Message check | When the rules do not already say high risk, the AI gives a second opinion. It can **raise** the warning, never clear one, and the line she hears is picked from fixed text. |
+| Privacy | The screen says words go to an AI service and has an off switch. OTPs, PINs, 9+ digit numbers and payment IDs are hidden before sending, on the phone and again on the server. |
+| If it fails | No key, offline, slow or over the limit: the rules carry on. |
+| Hands-free | Press **Talk to me: one tap, then just speak**, or tick **Hands-free**. The mic opens after each reply. Off by default. |
+
+On Netlify the AI Gateway supplies the key. With Docker the app starts without one and says **key not set**. To try it locally, put your own `ANTHROPIC_API_KEY` in `.env` (see `.env.example`) and run `docker compose up --build`.
+
+## Voice only, after one tap
+
+| She says | What happens |
+|---|---|
+| "ஆமா" / "இல்ல" / "ஆச்சு" (yes, no, done) | Answers "are they still talking to you?" and confirms she hung up |
+| Her story, in her own words | Amount, number, bank, time and trick are picked out and read back |
+| "மறுபடியும்" (say again) | The last question or card is repeated |
+| "அடுத்து என்ன?" (what next?) | The next unfinished step |
+| "விவரங்கள் காட்டு" (show details), then "அடுத்தது" (next), "மூடு" (close) | The 1930 cards, read one at a time |
+| "இது உண்மையா?" (is this real?) | Moves to the message check, which then listens |
+| "நிறுத்து" (stop) | Stops speaking and listening |
+
+Commands count only when they are the whole utterance, so a story containing "call" or "stop" stays a story. Starting a phone call or sending the family message still needs her tap: the browser requires it.
+
+### When the words are unfamiliar
+
+1. **Rules** read the sentence.
+2. **Other readings** from the speech engine fill a gap. If they give a different sum of money, she is asked.
+3. **The AI listener**, when on, fills what is still missing.
+4. **Yes/no questions** if the trick is still unknown ("Did they say they were police?"), one at a time. She never has to find the right words. When every answer is no, the questions stop.
+
 ## Judge path (no microphone or Tamil needed)
 
 Use the **Judge demo: no mic or Tamil needed** toolbar (across the top of the page; below the app on a phone). Press these in order.
@@ -52,7 +87,7 @@ Then try the second row:
 - Back on the first tab, mark a step in **What’s left?**, or type `what's left?` under **Type instead**.
 - **Reset:** clears the case.
 
-All demo names, numbers and IDs are made-up samples.
+All demo names, numbers and IDs are made-up samples. The simulated voice lines use the rules only, so they behave the same with or without the AI; speak or type your own words to try the AI.
 
 ## Use your real voice
 
@@ -80,10 +115,10 @@ On a desktop, you can try the receiving screen with [this sample link](http://lo
 | Rule | How it is met | Where to check |
 |---|---|---|
 | Public GitHub | The project is to be submitted as a public repository. | Open the repository link while signed out. |
-| `docker-compose.yml` | One `web` service builds an nginx image and serves it on port 8080. | `docker-compose.yml`, `Dockerfile`, `nginx.conf` |
-| Starts with no secret keys | Static files only. Rules run in the browser; voice uses the browser's Web Speech API. | Run `docker compose up` with no `.env` file. |
-| `.env.example` | Present, and lists no variables because none are needed. | `.env.example` |
-| 300+ lines of own code | Over 1,000 non-blank, non-comment lines of app JavaScript, not counting HTML, CSS or tests. The app uses no third-party libraries. | `app/js/`, `app/sw.js` |
+| `docker-compose.yml` | `web` (nginx, port 8080) serves the app; `api` is the optional AI listener. | `docker-compose.yml`, `Dockerfile`, `Dockerfile.api`, `nginx.conf` |
+| Starts with no secret keys | Rules run in the browser; voice uses the browser's Web Speech API. The AI listener reports "key not set". | Run `docker compose up` with no `.env` file. |
+| `.env.example` | Lists the one optional variable, `ANTHROPIC_API_KEY`, with no value. | `.env.example` |
+| 300+ lines of own code | Over 1,000 non-blank, non-comment lines of app JavaScript, not counting HTML, CSS or tests. The app itself uses no third-party libraries; the AI listener uses the official Anthropic SDK. | `app/js/`, `app/sw.js` |
 
 ## Project layout
 
@@ -96,12 +131,17 @@ app/
   js/safety.js                Scam patterns and advice cards (forwarding, family call, AutoPay, links)
   js/explain.js               Plain words for a message: why it is a trick, or what it says
   js/progress.js              The "What's left?" steps and the spoken answer
+  js/ai.js, js/aifields.js    Calls the AI listener; what it may report, and the checks
+  js/commands.js, js/guided.js  Spoken commands, yes/no answers and the questions
   js/clocks.js                Golden hour, bank deadline, FIR note, compensation estimate
   js/kit.js                   1930 cards, bank notice, family message
   js/voice.js                 Speech input and output
   js/demo.js                  Sample data for the demo bar
   sw.js, manifest.json        Install, offline copy, share target
   icons/, _headers            App icons, static-host security headers
+server/                       The AI listener (used by Docker and Netlify)
+netlify/functions/            Netlify entry point for the listener
+bench/                        Before-and-after test: rules alone, then rules plus AI
 tests/                        Node unit tests and a Playwright browser check
 scripts/make-icons.js         Draws the app icons
 Dockerfile, docker-compose.yml, nginx.conf, netlify.toml, package.json
@@ -119,17 +159,32 @@ The optional browser check needs Python Playwright and Chrome (or Playwright's C
 python tests/e2e.py
 ```
 
-### Test matrix (29 Nov 2026)
+### Test matrix (30 Nov 2026)
 
 | Environment | What ran | Result |
 |---|---|---|
-| Node 22.12.0 | `npm test`: syntax checks and unit tests | 83 of 83 tests passed |
+| Node 22.12.0 | `npm test`: syntax checks and unit tests | 103 of 103 tests passed |
 | Chrome desktop, 1366px, Playwright, app served by Docker nginx | First screen, English and Tamil screens, demo flow, amount question, advice cards, message check, shared-text safety, simulated share POST, offline reload, What’s left, plain-words messages, larger text | 80 of 80 checks passed |
 | Same Chrome, 375px viewport emulation | Same checks, plus the phone header and folded rules panel | 83 of 83 checks passed |
 | Same Chrome, stand-in speech engine and microphone | Late-loading voices, long replies, no Tamil voice, unsupported browser, blocked mic, offline, no stray text | 21 of 21 checks passed |
+| Same Chrome, stand-in AI answers | No key, filling gaps, hidden numbers, failure fallback, second opinion, off switch, hands-free | 14 of 14 checks passed |
 | Chrome on a Windows laptop, real speech engine | The three-part opening reply, spoken in English (this laptop has no Tamil voice) | Played to the end |
 | Real phone | Not tested | None |
+| Same Chrome, scripted speech | One tap, then voice only: hang-up, story, yes/no questions, cards, message check, stop, silence, two readings of a sum | 14 of 14 checks passed |
+| Clean copy, no `.env` | Starts; page served; AI listener answers "key not set" | Passed |
 | Real microphone speech | Not tested | None |
+| Real AI model | See the before-and-after table below | |
+
+### Before and after: new sentences, 30 Nov 2026
+
+`node bench/run.mjs <site>` runs 40 new sentences through the rules alone and then with the AI. All 40 were written by the AI assistant that built the app, so this is **not an independent test**.
+
+| Measure | Rules alone | Rules plus AI |
+|---|---|---|
+| Spoken amounts read correctly | 7 of 12 | Not yet run |
+| Scam type recognised | 0 of 10 | Not yet run |
+| Scam messages flagged | 2 of 10 | Not yet run |
+| Ordinary messages left alone | 8 of 8 | Not yet run |
 
 ### How well does the message check do?
 
@@ -149,7 +204,7 @@ The rules were then widened, and those scam messages are now flagged. That does 
 - Speech input needs Chrome or Edge and internet. When the browser, permission or connection does not allow it, the app says why and moves to the typing box. The browser vendor's speech service processes the audio. Typing and the rules work offline after the app has been loaded and saved once.
 - Spoken replies follow the screen language. Tamil replies need a Tamil voice in the browser; otherwise they are in English, and the start screen says so. Hindi is understood, but there is no Hindi screen or Hindi reply.
 - In Tamil mode the screens she uses are in Tamil. The bank notice, complaint field names, compensation text, rules panel and judge demo bar stay in English. The Tamil wording has not been reviewed by a second reader.
-- Keyword rules can miss scams (see above), and spoken number words are only partly covered. A "verified" sender name can be faked. Check every detail before you use it.
+- Keyword rules can miss scams (see above), and spoken number words are only partly covered. The AI can also be wrong, in either direction. A "verified" sender name can be faked. Check every detail before you use it.
 - **What’s left?** shows only what she marks. The app cannot see a call, an email or a government form.
 - Plain-words explanations come from rules. They report what a message says, not whether it is true.
 - Many everyday Tamil number forms are understood, not all of them. None has been tested with real speech.
@@ -162,7 +217,8 @@ The rules were then widened, and those scam messages are now flagged. That does 
 
 ## Privacy
 
-- No keys, no account and no app server. nginx or your static host only serves the app files.
+- No account. The only server code is the AI listener. It keeps nothing and logs only the kind of failure, never her words.
+- With **AI help** on and a key available, what she says or checks is sent through that listener to Anthropic (on Netlify, through its AI Gateway), after OTPs, PINs, 9+ digit numbers and payment IDs are hidden. Names and other details in the words are not hidden. Turn the switch off to send nothing.
 - The case is stored in this browser's `localStorage`, as are the family-verified sender list, family code word, family phone number, screen language, speech language and text size. The case includes the steps and evidence she has ticked. **Reset** removes the case only.
 - The family code word is stored as plain text so it can be shown again. Do not reuse a PIN or password as the code word.
 - OTPs, PINs, CVVs, passwords and card numbers are masked by pattern before the case is saved. Pattern masking can still miss a secret said in an unusual way. Never say or paste a secret.

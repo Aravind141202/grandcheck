@@ -1,0 +1,10 @@
+# The AI listener (server/serve.mjs). It shares the field checks with the app.
+FROM node:22-alpine
+WORKDIR /srv
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund
+COPY server ./server
+COPY app/js ./app/js
+USER node
+EXPOSE 3000
+CMD ["node", "server/serve.mjs"]

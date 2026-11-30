@@ -6,6 +6,8 @@ export const canListen = !!SR;
 export const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
 
 let rec = null;
+let others = []; // the engine's other readings of the last thing heard
+export const otherReadings = () => others;
 
 // Listen until she stops talking for `silenceMs`. Calls onInterim with live text,
 // resolves with the final transcript ('' if nothing was heard).
@@ -18,21 +20,31 @@ export function listen({ lang = 'ta-IN', silenceMs = 2500, onInterim = () => {} 
     session.lang = lang;
     session.continuous = true;
     session.interimResults = true;
+    session.maxAlternatives = 4;
+    others = [];
     let finalText = '';
+    const finals = []; // each finished phrase, with all its readings
+    const done = () => {
+      if (rec === session || rec === null) {
+        others = [1, 2, 3].map(k => finals.map(f => f[k] ?? f[0]).join(' ').trim())
+          .filter((t, i, all) => t && t !== finalText.trim() && all.indexOf(t) === i);
+      }
+      resolve(finalText.trim());
+    };
     let timer = null;
     const arm = ms => { clearTimeout(timer); timer = setTimeout(() => session.stop(), ms); };
     session.onresult = e => {
       let interim = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const r = e.results[i];
-        if (r.isFinal) finalText += r[0].transcript + ' ';
+        if (r.isFinal) { finalText += r[0].transcript + ' '; finals.push(Array.from({ length: r.length || 1 }, (_, k) => r[k]?.transcript?.trim())); }
         else interim += r[0].transcript;
       }
       onInterim((finalText + interim).trim());
       arm(silenceMs);
     };
-    session.onerror = e => { clearTimeout(timer); if (e.error === 'no-speech' || e.error === 'aborted') resolve(finalText.trim()); else reject(new Error(e.error)); };
-    session.onend = () => { clearTimeout(timer); if (rec === session) rec = null; resolve(finalText.trim()); };
+    session.onerror = e => { clearTimeout(timer); if (e.error === 'no-speech' || e.error === 'aborted') done(); else reject(new Error(e.error)); };
+    session.onend = () => { clearTimeout(timer); done(); if (rec === session) rec = null; };
     session.start();
     arm(8000); // give up if she never starts
   });

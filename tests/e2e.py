@@ -266,7 +266,7 @@ with sync_playwright() as p:
 
     # Voice problems, played by a stand-in speech engine: real voices and microphones differ by device.
     fake = """({ voices, mic, ui }) => {
-        window.__spoken = []; window.__speakMs = 20; window.__mic = mic;
+        window.__spoken = []; window.__speakMs = 20; window.__mic = mic; window.__script = [];
         const events = new EventTarget(); let list = [], speaking = null;
         window.__loadVoices = langs => { list = langs.map(lang => ({ lang })); events.dispatchEvent(new Event('voiceschanged')); };
         Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
@@ -276,8 +276,18 @@ with sync_playwright() as p:
             addEventListener: (...a) => events.addEventListener(...a), removeEventListener: (...a) => events.removeEventListener(...a) } });
         window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
         class Recognition {
-            start() { if (window.__mic !== 'hang') setTimeout(() => { this.onerror({ error: window.__mic }); this.onend(); }, 20); }
-            stop() { this.onend(); }
+            start() {
+                if (window.__mic === 'script') {
+                    // Hears the next scripted line: a string, a list of readings, or "" for silence.
+                    this.timer = setInterval(() => {
+                        if (!window.__script.length) return;
+                        const line = window.__script.shift(); const all = [].concat(line);
+                        if (all[0]) this.onresult({ resultIndex: 0, results: [Object.assign(all.map(transcript => ({ transcript })), { isFinal: true })] });
+                        this.stop();
+                    }, 30);
+                } else if (window.__mic !== 'hang') setTimeout(() => { this.onerror({ error: window.__mic }); this.onend(); }, 20);
+            }
+            stop() { clearInterval(this.timer); this.onend(); }
         }
         for (const name of ['SpeechRecognition', 'webkitSpeechRecognition'])
             Object.defineProperty(window, name, { configurable: true, value: mic === 'none' ? undefined : Recognition });
@@ -311,6 +321,91 @@ with sync_playwright() as p:
     check("voice: her own words are shown with nothing stray", "48 thousand" in page.locator("#heard").inner_text() and not stray(), str(stray()) + page.locator("#heard").inner_text())
     page.click("#tabReal"); page.fill("#msgBox", "See you at dinner tonight"); page.click("#checkBtn")
     check("voice: a message with nothing to explain shows nothing stray", page.locator("#verdict").is_visible() and page.locator("#verdict .why").count() == 0 and not stray(), page.locator("#verdict").inner_text())
+    context.close()
+
+    # AI listening, played by a stand-in server answer: the real model is tested separately.
+    import json
+    def ai_page(story=None, check=None, ready=True, status=200, ui="en", hands=False):
+        context = browser.new_context(viewport={"width": 375, "height": 760}, service_workers="block")
+        arg = json.dumps({"voices": ["en-IN", "ta-IN"], "mic": "hang", "ui": ui})
+        context.add_init_script(f"({fake})({arg})")
+        if hands:
+            context.add_init_script("localStorage.setItem('grandcheck.handsfree', 'on')")
+        sent = []
+        def answer(route):
+            request = route.request
+            if request.method == "GET":
+                return route.fulfill(status=200, content_type="application/json", body=json.dumps({"ready": ready}))
+            body = json.loads(request.post_data); sent.append(body)
+            result = story if body["task"] == "story" else check
+            route.fulfill(status=status, content_type="application/json", body=json.dumps({"result": result}))
+        context.route("**/api/understand", answer)
+        page = context.new_page()
+        problems = []
+        page.on("pageerror", lambda e: problems.append(str(e)))
+        page.goto(URL, wait_until="load")
+        until(page, f"document.querySelector('#aiNote').dataset.ready === '{str(ready).lower()}' && document.querySelector('#aiNote').innerText.length > 0")
+        return context, page, sent, problems
+
+    def tell(page, words):
+        page.click("#startBtn"); page.click("#onCallNo")
+        page.evaluate("document.querySelector('#typeBox').closest('details')?.setAttribute('open', '')")
+        page.fill("#typeBox", words); page.click("#typeBtn")
+
+    context, page, sent, problems = ai_page(ready=False)
+    check("ai: no key is said plainly and the choice is off", "key not set" in page.locator("#aiNote").inner_text() and page.locator("#aiToggle").is_disabled())
+    tell(page, "I sent 48 thousand to a caller")
+    check("ai: without a key nothing is sent and the rules answer", sent == [] and "48,000" in page.locator("#facts").inner_text())
+    context.close()
+
+    context, page, sent, problems = ai_page(story={"amount": 40000, "scam": "digital_arrest", "answer": None})
+    check("ai: the screen says words go to an AI service", "go to an AI service" in page.locator("#aiNote").inner_text())
+    tell(page, "a man frightened me, forty grand gone, his number 9876543210")
+    page.wait_for_selector("#facts:has-text('40,000')", timeout=5000)
+    check("ai: fills the amount and scam type the rules missed", "digital arrest" in page.locator("#facts").inner_text().lower())
+    check("ai: the phone number is hidden before sending", sent and "9876543210" not in json.dumps(sent) and "9876543210" in page.locator("#facts").inner_text(), str(sent))
+    check("ai: its part is marked in the trace", "AI listening" in page.locator("#trace").text_content())
+    context.close()
+
+    context, page, sent, problems = ai_page(status=502)
+    tell(page, "I sent 48 thousand to a caller")
+    page.wait_for_selector("#facts:has-text('48,000')", timeout=5000)
+    check("ai: a failed call falls back to the rules", len(sent) == 1 and not problems, "; ".join(problems))
+    context.close()
+
+    context, page, sent, problems = ai_page(check={"scam": True, "reason": "pay_first"})
+    page.click("#tabReal"); page.fill("#msgBox", "Kindly settle the small amount so your file moves ahead"); page.click("#checkBtn")
+    page.wait_for_selector("#verdict.alert", timeout=5000)
+    check("ai: a second opinion can raise the warning", "AI second opinion" in page.locator("#verdict").inner_text() and not problems)
+    page.fill("#msgBox", "Never share it. Send your OTP to 9876543210 now"); before = len(sent); page.click("#checkBtn"); page.wait_for_timeout(300)
+    check("ai: a high-risk message is not sent for a second opinion", len(sent) == before and "alert" in page.get_attribute("#verdict", "class"))
+    context.close()
+
+    context, page, sent, problems = ai_page(check={"scam": False, "reason": "none"})
+    page.click("#tabReal"); page.fill("#msgBox", "See you at dinner tonight"); page.click("#checkBtn")
+    page.wait_for_selector("#verdict:visible", timeout=5000)
+    check("ai: a clean opinion never claims safety", "No scam signs found" in page.locator("#verdict").inner_text())
+    page.click("#tabCheated"); page.uncheck("#aiToggle") if page.locator("#aiToggle").is_visible() else None
+    page.click("#tabReal")
+    context.close()
+
+    context, page, sent, problems = ai_page(ready=True)
+    page.uncheck("#aiToggle"); tell(page, "I sent 48 thousand to a caller"); page.wait_for_timeout(300)
+    check("ai: switched off, nothing is sent", sent == [] and "off" in page.locator("#aiNote").text_content())
+    context.close()
+
+    context, page, sent, problems = ai_page(ready=False, hands=True)
+    page.click("#startBtn")
+    page.wait_for_selector("#onCallMic.listening", timeout=5000)
+    check("hands-free: the mic opens after the first question", True)
+    page.click("#onCallNo")
+    page.wait_for_selector("#micBtn.listening", timeout=5000)
+    check("hands-free: it listens again after the next question", page.locator("#onCallMic.listening").count() == 0 and not problems, "; ".join(problems))
+    context.close()
+
+    context, page, sent, problems = ai_page(ready=False)
+    page.click("#startBtn"); page.wait_for_timeout(700)
+    check("hands-free: off unless she turns it on", page.locator(".listening").count() == 0)
     context.close()
 
     context, page, problems = voice_page(voices=None, ui="ta")
@@ -372,6 +467,75 @@ with sync_playwright() as p:
     context.set_offline(False)
     page.wait_for_selector("#browserNote", state="hidden", timeout=3000)
     check("voice: offline note clears when back online", page.locator("#browserNote").is_hidden())
+    context.close()
+    # One tap, then voice only, to the call cards, the message check and "stop".
+    context, page, problems = voice_page(mic="script")
+    def hear(line, mic):
+        page.wait_for_selector(f"{mic}.listening", timeout=6000)
+        page.evaluate("line => window.__script.push(line)", line)
+        page.wait_for_selector(f"{mic}.listening", state="detached", timeout=6000) if mic == "#onCallMic" else page.wait_for_timeout(250)
+    page.click("#startVoice")
+    check("voice only: one tap turns hands-free on", page.is_checked("#handsFree"))
+    hear("yes", "#onCallMic")
+    page.wait_for_selector("#hangUp:visible", timeout=5000)
+    hear("finished", "#onCallMic")
+    page.wait_for_selector("#caseScreen:visible", timeout=5000)
+    check("voice only: hang-up is answered by voice", page.locator("#onCall").is_hidden())
+    hear("somebody frightened me and I sent 48 thousand", "#micBtn")
+    page.wait_for_selector("#probe:visible", timeout=5000)
+    check("voice only: an unplaced story gets a yes/no question", "police" in page.locator("#probeText").inner_text() and "48,000" in page.locator("#facts").inner_text())
+    hear("no", "#probeMic")
+    page.wait_for_selector("#probeText:has-text('OTP')", timeout=5000)
+    hear("yes they did", "#probeMic")
+    page.wait_for_selector("#facts:has-text('OTP')", timeout=5000)
+    check("voice only: her yes sets the scam type", page.locator("#probe").is_hidden() and "yes/no" in page.locator("#trace").text_content())
+    hear("show my details", "#micBtn")
+    page.wait_for_selector("#pilot[open]", timeout=5000)
+    first = page.locator("#pilotCount").inner_text()
+    hear("next", "#pilotMic")
+    until(page, "!document.querySelector('#pilotCount').textContent.includes(' 1 ')")
+    check("voice only: cards open and move by voice", first != page.locator("#pilotCount").inner_text())
+    hear("close", "#pilotMic")
+    page.wait_for_selector("#pilot", state="hidden", timeout=5000)
+    hear("is this real", "#micBtn")
+    page.wait_for_selector("#msgMic.listening", timeout=6000)
+    check("voice only: switches to the message check by voice", page.locator("#panelReal").is_visible() and page.input_value("#msgBox") == "")
+    hear("police video call, you are under arrest, send money now and tell nobody", "#msgMic")
+    page.wait_for_selector("#verdict:visible", timeout=5000)
+    check("voice only: a spoken call is checked", "High risk" in page.locator("#verdict").inner_text())
+    hear("stop", "#msgMic")
+    page.wait_for_timeout(600)
+    check("voice only: stop ends the listening", page.locator(".listening").count() == 0 and not problems, "; ".join(problems[:3]))
+    context.close()
+
+    context, page, problems = voice_page(mic="script")
+    page.click("#startVoice"); hear("no", "#onCallMic")
+    page.wait_for_selector("#micBtn.listening", timeout=6000)
+    page.click("#micBtn"); page.wait_for_timeout(600)
+    check("voice only: her tap stops the mic and it stays stopped", page.locator(".listening").count() == 0)
+    page.click('[data-demo="reset"]'); page.click("#startVoice"); hear("no", "#onCallMic")
+    page.wait_for_selector("#micBtn.listening", timeout=6000)
+    page.evaluate("window.__spoken = []; window.__script.push('')")
+    page.wait_for_timeout(500)
+    check("voice only: after silence the question is asked once more", len(spoken(page)) >= 1 and page.locator("#micBtn.listening").count() == 1, str(spoken(page))[:200])
+    page.evaluate("window.__script.push('')"); page.wait_for_timeout(700)
+    check("voice only: after a second silence it waits for her", page.locator(".listening").count() == 0 and page.locator("#toast").is_visible())
+    page.on("dialog", lambda d: d.accept())
+    page.click("#micBtn"); hear(["I sent 15000 rupees to a caller", "I sent 50000 rupees to a caller"], "#micBtn")
+    page.wait_for_selector("#facts:has-text('15,000')", timeout=5000)
+    check("voice only: two different readings of a sum are asked about", "50000" in page.locator("#say").inner_text(), page.locator("#say").inner_text())
+    page.click('[data-demo="reset"]'); page.click("#startBtn"); page.click("#onCallNo")
+    page.evaluate("document.querySelector('#typeBox').closest('details').open = true")
+    page.fill("#typeBox", "something strange happened and 900 rupees went"); page.click("#typeBtn")
+    page.wait_for_selector("#probe:visible", timeout=5000)
+    page.click('[data-probe="no"]'); page.click('[data-probe="yes"]')
+    check("questions: the buttons answer them too", "OTP" in page.locator("#facts").inner_text() and page.locator("#probe").is_hidden())
+    page.click("#uiTa"); page.click('[data-demo="reset"]'); page.click("#startBtn"); page.click("#onCallNo")
+    page.evaluate("document.querySelector('#typeBox').closest('details').open = true")
+    page.fill("#typeBox", "ஏதோ நடந்தது, 900 ரூபாய் போச்சு"); page.click("#typeBtn")
+    page.wait_for_selector("#probe:visible", timeout=5000)
+    check("questions: asked in Tamil on the Tamil screen", tamil(page.locator("#probe").inner_text()) and not re.search("Not sure|Answer by voice", page.locator("#probe").inner_text()))
+    page.screenshot(path=str(SHOTS / "voice-4-question-tamil.png"))
     context.close()
     browser.close()
 

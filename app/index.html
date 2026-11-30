@@ -93,6 +93,7 @@
           <button type="button" id="startBtn" class="huge danger">
             <span class="disc" aria-hidden="true"><svg class="ico"><use href="#i-alert"/></svg></span>
             <span lang="ta" class="ui-ta">பணம் போய்விட்டது</span><small class="ui-en">I have lost money. Help me now</small></button>
+          <button type="button" id="startVoice" class="big wide inline"><svg class="ico" aria-hidden="true"><use href="#i-mic"/></svg> <span data-ta="பேசியே உதவி பெறுங்கள்: ஒரு தொடுதல் போதும்">Talk to me: one tap, then just speak</span></button>
           <p class="lead" data-ta="நீங்கள் பேசுங்கள். 1930 அழைப்பு, வங்கி அறிவிப்பு, புகார் ஆகியவற்றை GrandCheck தயார் செய்யும்.">You speak. GrandCheck prepares the 1930 call, the bank notice and the complaint.</p>
           <ul class="gets" aria-label="What you get">
             <li><svg class="ico" aria-hidden="true"><use href="#i-phone"/></svg><b data-ta="1930 அழைப்பு">1930 call</b><span data-ta="ஒவ்வொரு விவரமாகப் படித்துச் சொல்லலாம்">Details to read out, one at a time</span></li>
@@ -100,6 +101,11 @@
             <li><svg class="ico" aria-hidden="true"><use href="#i-list"/></svg><b data-ta="புகார்">Complaint</b><span data-ta="அரசு தளத்தின் வரிசையில் விவரங்கள்">Fields in portal order</span></li>
           </ul>
           <p id="voiceCheck" class="voicecheck" role="status" hidden></p>
+          <div class="options">
+            <label><input type="checkbox" id="handsFree"> <span data-ta="கைபடாமல் பேசுதல்: கேள்விக்குப் பிறகு மைக் தானாகத் திறக்கும்">Hands-free: the mic opens after each question</span></label>
+            <label><input type="checkbox" id="aiToggle" checked> <span data-ta="AI உதவியுடன் புரிந்துகொள்ளுதல்">Understand me with AI help</span></label>
+            <p id="aiNote" class="small" role="status"></p>
+          </div>
         </div>
 
         <div id="onCall" class="card center" hidden>
@@ -109,6 +115,7 @@
             <button type="button" id="onCallYes" class="big danger"><span lang="ta" class="ui-ta">ஆமாம்</span><small class="ui-en">Yes</small></button>
             <button type="button" id="onCallNo" class="big primary"><span lang="ta" class="ui-ta">இல்லை</span><small class="ui-en">No</small></button>
           </div>
+          <button type="button" id="onCallMic" class="big inline"><svg class="ico" aria-hidden="true"><use href="#i-mic"/></svg> <span data-ta="பேசிப் பதில் சொல்லுங்கள்">Answer by voice</span></button>
           <div id="hangUp" class="alert" hidden>
             <p class="shout ui-ta" lang="ta">இப்போதே போனைத் துண்டியுங்கள்!</p>
             <p class="ui-ta" lang="ta">காவல்துறை வீடியோ காலில் யாரையும் கைது செய்யாது.</p>
@@ -172,6 +179,15 @@
                 <button type="button" class="big" data-answer="another"><span lang="ta" class="ui-ta">இன்னொரு பணம்</span><small class="ui-en">Another payment</small></button>
                 <button type="button" class="big" data-answer="unsure"><span lang="ta" class="ui-ta">உறுதியாகத் தெரியவில்லை</span><small class="ui-en">Not sure</small></button>
                 <button type="button" id="answerMic" class="big primary"><svg class="ico" aria-hidden="true"><use href="#i-mic"/></svg><span lang="ta" class="ui-ta">பேசிப் பதில் சொல்லுங்கள்</span><small class="ui-en">Answer by voice</small></button>
+              </div>
+            </div>
+            <div id="probe" class="ask mismatch" role="group" aria-labelledby="probeText" hidden>
+              <p id="probeText"></p>
+              <div class="row">
+                <button type="button" class="big" data-probe="yes"><span lang="ta" class="ui-ta">ஆமா</span><small class="ui-en">Yes</small></button>
+                <button type="button" class="big" data-probe="no"><span lang="ta" class="ui-ta">இல்ல</span><small class="ui-en">No</small></button>
+                <button type="button" class="big" data-probe="unsure"><span lang="ta" class="ui-ta">தெரியாது</span><small class="ui-en">Not sure</small></button>
+                <button type="button" id="probeMic" class="big primary"><svg class="ico" aria-hidden="true"><use href="#i-mic"/></svg><span lang="ta" class="ui-ta">பேசிப் பதில் சொல்லுங்கள்</span><small class="ui-en">Answer by voice</small></button>
               </div>
             </div>
             <div id="ask" class="ask" hidden></div>
@@ -290,7 +306,7 @@
     <aside class="trace" aria-label="How GrandCheck decided">
       <h2>How GrandCheck decided</h2>
       <p id="score" class="score"></p>
-      <p class="small">Plain code, no AI model. Every rule it applied:</p>
+      <p class="small">Fixed rules decide. AI only helps to understand, and is marked. Every step:</p>
       <button type="button" id="traceToggle" class="trace-toggle" aria-expanded="false" aria-controls="trace">Show or hide the rules</button>
       <ol id="trace"></ol>
     </aside>
@@ -318,6 +334,7 @@
       <button type="button" id="pilotRead" class="big"><svg class="ico" aria-hidden="true"><use href="#i-speaker"/></svg><span lang="ta" class="ui-ta">சத்தமாகப் படி</span><small class="ui-en">Read aloud</small></button>
       <button type="button" id="pilotNext" class="big primary"><svg class="ico" aria-hidden="true"><use href="#i-next"/></svg><span lang="ta" class="ui-ta">அடுத்தது</span><small class="ui-en">Next</small></button>
     </div>
+    <button type="button" id="pilotMic" class="big wide inline"><svg class="ico" aria-hidden="true"><use href="#i-mic"/></svg> <span data-ta="“அடுத்தது”, “மறுபடியும்” அல்லது “மூடு” என்று சொல்லுங்கள்">Say “next”, “repeat” or “close”</span></button>
     <div class="row pilotend">
       <a class="btn big call" href="tel:1930"><svg class="ico" aria-hidden="true"><use href="#i-phone"/></svg><span lang="ta" class="ui-ta">1930-க்கு அழை</span><small class="ui-en">Call 1930</small></a>
       <button type="button" id="pilotClose" class="big"><span lang="ta" class="ui-ta">மூடு</span><small class="ui-en">Close</small></button>

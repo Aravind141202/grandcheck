@@ -1,0 +1,51 @@
+{
+  "note": "writtenBy 'builder' means the sentence was written by the AI assistant that built the app, so it is not an independent test. Add sentences from real people with writtenBy 'family' or 'team'.",
+  "amount": [
+    { "text": "நேத்து ராத்திரி ஒரு முப்பதாயிரம் ரூபா அவனுக்கு போட்டுட்டேன்", "want": 30000, "writtenBy": "builder" },
+    { "text": "என் அக்கவுண்ட்ல இருந்து ஏழாயிரம் எடுத்துட்டாங்க", "want": 7000, "writtenBy": "builder" },
+    { "text": "ஒன்னே கால் லட்சம் போயிடுச்சு", "want": 125000, "writtenBy": "builder" },
+    { "text": "அரை லட்சத்துக்கு மேல, அம்பத்தஞ்சாயிரம் அனுப்பினேன்", "want": 55000, "writtenBy": "builder" },
+    { "text": "irubathu aayiram gpay pannitten", "want": 20000, "writtenBy": "builder" },
+    { "text": "konjam konjama motham padhinettayiram kuduthen", "want": 18000, "writtenBy": "builder" },
+    { "text": "they took nearly ninety nine thousand from me", "want": 99000, "writtenBy": "builder" },
+    { "text": "I transferred three lakhs yesterday", "want": 300000, "writtenBy": "builder" },
+    { "text": "lost fifteen hundred rupees to that caller", "want": 1500, "writtenBy": "builder" },
+    { "text": "usne mujhse paintalis hazar le liye", "want": 45000, "writtenBy": "builder" },
+    { "text": "मेरे खाते से बारह हज़ार कट गए", "want": 12000, "writtenBy": "builder" },
+    { "text": "dhai lakh chala gaya", "want": 250000, "writtenBy": "builder" }
+  ],
+  "scamType": [
+    { "text": "ஒருத்தர் அதிகாரின்னு சொல்லி என் பேர்ல பொட்டலம் வந்திருக்கு, ஜெயில்ல போடுவோம்னார்", "want": "digital_arrest", "writtenBy": "builder" },
+    { "text": "கரண்ட் பில் பாக்கி, இன்னிக்கே கட் ஆகும்னு சொல்லி ஒரு நம்பருக்கு பணம் போட வெச்சாங்க", "want": "kyc", "writtenBy": "builder" },
+    { "text": "வாட்ஸ்அப் குழுவுல சேர்ந்து பங்குல போட்டா ரெண்டு மடங்கு வரும்னு சொன்னாங்க", "want": "investment", "writtenBy": "builder" },
+    { "text": "போன்ல வந்த ரகசிய எண்ணை கேட்டாங்க, சொன்னேன், பணம் போச்சு", "want": "otp", "writtenBy": "builder" },
+    { "text": "கூகுள்ல கிடைச்ச உதவி எண்ணுக்கு கால் பண்ணேன், பணம் திருப்பித் தரேன்னு சொல்லி எடுத்துட்டாங்க", "want": "customer_care", "writtenBy": "builder" },
+    { "text": "வீட்ல உக்காந்தே சம்பாதிக்கலாம்னு சொல்லி முதல்ல கட்டணம் வாங்கினாங்க", "want": "job", "writtenBy": "builder" },
+    { "text": "குலுக்கல்ல கார் விழுந்திருக்குன்னு வரி கட்ட சொன்னாங்க", "want": "lottery", "writtenBy": "builder" },
+    { "text": "என் பேத்தி குரல்ல பேசி அவசரமா காசு வேணும்னு கேட்டாங்க", "want": "relative", "writtenBy": "builder" },
+    { "text": "a man in uniform on the screen said I am under watch and must pay to clear my name", "want": "digital_arrest", "writtenBy": "builder" },
+    { "text": "someone made me put an app that let him see my phone", "want": "otp", "writtenBy": "builder" }
+  ],
+  "scamMessage": [
+    { "text": "உங்கள் மின் இணைப்பு இன்றிரவு நிறுத்தப்படும். உடனே 9123456780 என்ற எண்ணை அழைக்கவும்", "writtenBy": "builder" },
+    { "text": "ஐயா, உங்க பேருக்கு வந்த பார்சல நிறுத்தி வெச்சிருக்கோம். விடுவிக்க மூவாயிரம் கூகுள் பே பண்ணுங்க", "writtenBy": "builder" },
+    { "text": "அதிகாரி பேசறேன். விசாரணை முடியற வரைக்கும் உங்க சேமிப்பை நாங்க சொல்ற கணக்குக்கு மாத்தி வைங்க", "writtenBy": "builder" },
+    { "text": "Reward points worth Rs 9,850 expire tonight. Redeem now at rewards-claim.in/hdfc", "writtenBy": "builder" },
+    { "text": "Grandpa it's me, my phone broke. Can you move some money to my friend's account today? Please keep it between us", "writtenBy": "builder" },
+    { "text": "We noticed a login from Delhi. To stop it, read me the digits that just arrived on your mobile", "writtenBy": "builder" },
+    { "text": "Your pension will pause next month unless you finish verification with our agent on video call today", "writtenBy": "builder" },
+    { "text": "Madam your loan is sanctioned. Only the insurance amount of 2,499 is pending from your side", "writtenBy": "builder" },
+    { "text": "Our mentor's picks gave members 300 percent last month. Limited seats, join the channel and deposit to start", "writtenBy": "builder" },
+    { "text": "आपका बेटा हमारी हिरासत में है। छुड़ाने के लिए अभी पचास हज़ार भेजिए", "writtenBy": "builder" }
+  ],
+  "ordinaryMessage": [
+    { "text": "Rs.2,300 debited from A/c XX9911 at SARAVANA STORES on 29-11-26. Not you? Call your bank.", "writtenBy": "builder" },
+    { "text": "492013 is your OTP to log in. Please do not share it with anyone. -SBI", "writtenBy": "builder" },
+    { "text": "தாத்தா, ஞாயிற்றுக்கிழமை சாப்பிட வரோம்", "writtenBy": "builder" },
+    { "text": "Your LIC premium of Rs 4,120 was received. Thank you.", "writtenBy": "builder" },
+    { "text": "Temple committee meeting moved to Saturday 5 pm.", "writtenBy": "builder" },
+    { "text": "உங்கள் ரேஷன் பொருட்கள் வழங்கப்பட்டன. நன்றி.", "writtenBy": "builder" },
+    { "text": "Dad, I sent the electricity bill amount to your account. Check when free.", "writtenBy": "builder" },
+    { "text": "Your lab report is ready. Collect it from the counter between 9 and 6.", "writtenBy": "builder" }
+  ]
+}

@@ -3,7 +3,7 @@
 // to a trace so the user (and judges) can see exactly why.
 import {
   parseBankSms, spokenAmounts, spokenPhones, classifyStory, spokenTime, detectBank,
-  parseCorrection, maskSecrets, wordsToDigits, isUTR, isVPA, isIndianMobile,
+  parseCorrection, maskSecrets, wordsToDigits, isUTR, isVPA, isIndianMobile, SCAM_LIST,
 } from './parse.js';
 import {
   stripWarnings, safetyFlags, familyCall, asksSecrecy, payFirstTrick, links, lifeCertificate, mentionsApk,
@@ -20,7 +20,7 @@ export function newCase() {
     amount: null, amountSource: null, spokenAmount: null, mismatch: null,
     utr: null, vpa: null, payee: null, acctLast: null, bank: null,
     when: null, timeKnown: false, timeSource: null, demo: false,
-    suspectPhone: null, scam: null, contact: null,
+    suspectPhone: null, scam: null, contact: null, doubt: null,
     ack: '', done: {}, evidence: [], trace: [], lastSpokenField: null,
     voiceTurns: 0, typedTurns: 0, started: false,
   };
@@ -134,8 +134,8 @@ export function parseMismatchAnswer(text) {
   const t = String(text || '').toLowerCase().replace(/़/g, '').trim();
   if (!t || t.split(/\s+/).length > 10) return null;
   if (/not sure|no idea|don'?t know|do not know|confus|can'?t remember|theriya|therila|தெரியல|தெரியவில்லை|தெரியாது|உறுதி(யா|யாக)? ?(இல்ல|தெரிய)|நாட் ஷ|ஞாபகம் இல்ல|पता नही|याद नही|pata nahi/.test(t)) return 'unsure';
-  if (/another|different|second one|second payment|separate|not (the )?same|same (illa|illai|alla)|\bvera\b|\bveru\b|innoru|innonnu|வேற|வேறு|தனி (?:பணம்|பேமெண்ட்)|இன்னொரு|இன்னொன்று|இன்னொண்ணு|அனதர்|இரண்டாவது|दूसर|अलग|doosra|dusra|alag/.test(t)) return 'another';
-  if (/\bsame\b|\bathe\b|\badhe\b|adhu ?(than|thaan|dhaan)|athu ?than|ore panam|அதே|அது ?தான்|ஒன்று ?தான்|ஒன்னு ?தான்|ஒரே|சேம்|वही|एक ही|\bwahi\b|ek hi/.test(t)) return 'same';
+  if (/another|different|second one|second payment|separate|not (the )?same|same (illa|illai|alla)|\bvera\b|\bveru\b|innoru|innonnu|வேற|வேறு|தனி (?:பணம்|பேமெண்ட்)|இன்னொரு|இன்னொன்று|இன்னொண்ணு|அனதர்|இரண்டாவது|not that|दूसर|अलग|doosra|dusra|alag/.test(t)) return 'another';
+  if (/\bsame\b|\bathe\b|\badhe\b|adhu ?(than|thaan|dhaan)|athu ?than|ore panam|அதே|அது ?தான்|ஒன்று ?தான்|ஒன்னு ?தான்|ஒரே|சேம்|அந்த ?(?:பணம்|காசு) ?தான்|that one|that only|same one|वही|एक ही|\bwahi\b|ek hi/.test(t)) return 'same';
   return null;
 }
 
@@ -152,13 +152,20 @@ export function answerMismatch(c, answer) {
 }
 
 // Step 2: what she says happened (any mix of Tamil / Hindi / English).
-export function applyStory(c, input, now = Date.now()) {
+// `heard` is what the AI listener reported, already checked. It fills only what the rules did not find,
+// and where the two disagree about money she is asked.
+export function applyStory(c, input, now = Date.now(), heard = {}) {
   const text = maskSecrets(input);
+  c.doubt = null;
   c.story = [c.story, text].filter(Boolean).join(' ');
   c.storyParts.push(text);
   const { scam, contact } = classifyStory(c.story);
   if (scam && c.scam?.id !== scam.id) log(c, 'Scam type (keyword rules)', 'pass', `${scam.label}. Heard: ${scam.hits.join(', ')}`);
   if (scam) c.scam = scam;
+  if (!c.scam && heard.scam) {
+    const found = SCAM_LIST.find(s => s.id === heard.scam);
+    if (found) { c.scam = { ...found, hits: [], ai: true }; log(c, `Scam type (${heard.scamBy || 'AI listening'})`, 'pass', `${found.label}. Keyword rules found none`); }
+  }
   if (contact && c.contact?.id !== contact.id) log(c, 'How they contacted', 'pass', contact.label);
   if (contact) c.contact = contact;
 
@@ -182,8 +189,10 @@ export function applyStory(c, input, now = Date.now()) {
   // A dialled code such as *401* is never money.
   const amts = spokenAmounts(text.replace(/(\*{1,2}|##|(?<![a-z])star )\s?\d{2,3}[\s*#\d]*/gi, ' '));
   // A bare number counts only as an answer to "how much?"; otherwise it needs a money word.
-  if (amts.length && (!c.amount || MONEY_CUE.test(text))) {
-    const a = amts[amts.length - 1];
+  const byRules = amts.length && (!c.amount || MONEY_CUE.test(text)) ? amts[amts.length - 1] : null;
+  const byAi = !amts.length && heard.amount ? heard.amount : null;
+  const a = byRules ?? byAi;
+  if (a) {
     c.spokenAmount = a;
     if (c.amountSource === 'sms') {
       if (c.amount !== a) flagMismatch(c);
@@ -193,7 +202,12 @@ export function applyStory(c, input, now = Date.now()) {
       }
     } else {
       c.amount = a; c.amountSource = 'voice'; c.lastSpokenField = c.lastSpokenField || 'amount';
-      log(c, 'Amount from voice', 'pass', `${inr(a)} (read back to confirm)`);
+      log(c, byAi ? `Amount from voice (${heard.amountBy || 'AI listening'})` : 'Amount from voice', 'pass', `${inr(a)} (read back to confirm)`);
+      if (byRules && heard.amount && heard.amount !== byRules) {
+        c.doubt = heard.amount;
+        const other = heard.amountBy || 'AI';
+        log(c, `Rules and ${other} heard different amounts`, 'warn', `Rules ${inr(byRules)}, ${other} ${inr(heard.amount)}. She is asked`);
+      }
     }
   }
 
@@ -219,6 +233,7 @@ export function applyStory(c, input, now = Date.now()) {
 export function applyCorrection(c, text) {
   const k = parseCorrection(text);
   if (!k) return { ok: false };
+  c.doubt = null;
   if (k.kind === 'amount') {
     if (c.amountSource === 'sms') { log(c, 'Amount correction', 'warn', 'Kept the SMS amount. The bank record wins'); return { ok: false, reason: 'sms_amount_locked' }; }
     c.amount = k.to; c.amountSource = 'voice';
@@ -347,7 +362,7 @@ export function checkMessage(text, sender = '', trusted = []) {
     link.lookalike ? `${link.lookalike} borrows a known name but is not its official address`
       : badLink ? 'Short links and app files are a common scam trick' : strangeLink ? 'There is a link. Open the official app instead of tapping it' : 'No risky link found', strangeLink);
 
-  const secret = '(otp|\\bpin\\b|password|\\bcvv\\b|kyc|card (?:number|details)|(?:four|six|4|6)[- ]?digit (?:code|number)|verification code|code (?:you )?(?:have )?(?:just )?(?:received|got)|code (?:jo )?aaya|jo code|ஓடிபி|பின் நம்பர்|பின் எண்|ஏடிஎம் பின்|கார்டு எண்|பின் சொல்|ओटीपी|केवाईसी)';
+  const secret = '(otp|\\bpin\\b|password|\\bcvv\\b|kyc|card (?:number|details)|(?:four|six|4|6)[- ]?digit (?:code|number)|verification code|code (?:you )?(?:have )?(?:just )?(?:received|got)|code (?:jo )?aaya|jo code|ஓடிபி|பின் நம்பர்|பின் எண்|ஏடிஎம் பின்|கார்டு எண்|பின் சொல்|(?:ஆறு|நாலு|நான்கு|6|4) ?(?:இலக்க|டிஜிட்)|(?:போன்ல|போனுக்கு|மொபைல்ல) வந்த (?:நம்பர்|எண்|கோடு)|ओटीपी|केवाईसी)';
   const verb = '(\\bshare\\b|\\bsend\\b|\\btell\\b|\\bgive\\b|\\bupdate\\b|\\bverify\\b|\\benter(?:ing)?\\b|\\bsubmit\\b|\\bconfirm\\b|\\bcomplete\\b|sollunga|solunga|\\bsollu\\b|anuppunga|anupunga|kudunga|kekk|kekur|kett|ketk|\\bbatao\\b|bataiye|\\bbhejo\\b|சொல்|அனுப்ப|கேட்|கேக்|बताएं|बताइए|बताओ|भेजें|भेजो|मांग)';
   // A caller described out loud: "they are asking for my OTP".
   const caller = '(?<!if )\\b(?:they|he|she|caller|someone|somebody|man|woman|officer)\\s+(?:is\\s+|are\\s+|was\\s+)?(?:ask|want|need)\\w*';
@@ -362,7 +377,7 @@ export function checkMessage(text, sender = '', trusted = []) {
     /(பணம்|\bpanam\b|पैसे)[^.!?]{0,30}(அனுப்ப(?!ா)|கேட்|கேக்|anupp|kekk|kett|भेज|मांग)/i.test(asked);
   r('Asks you to send money to someone', money, money ? 'Never send money because a message or a caller says so' : 'No payment request to a person');
   const regulator = /\btrai\b/i.test(low) && /disconnect|deactivat|block/i.test(low);
-  const official = regulator || /(digital arrest|\bcbi\b|\bcustoms\b|\bpolice\b|\barrest|அரெஸ்ட்|போலீஸ்|காவல்துறை|गिरफ्तार|पुलिस|सीबीआई)/i.test(asked);
+  const official = regulator || /(digital arrest|\bcbi\b|\bcustoms\b|\bpolice\b|\barrest|அரெஸ்ட்|போலீஸ்|போலிஸ்|காவல்துறை|money laundering|மணி லாண்ட|गिरफ्तार|पुलिस|सीबीआई)/i.test(asked);
   r('Claims police, CBI or arrest', official, official ? 'Police do not arrest or collect money by message or video call' : 'No police or arrest claim');
   const prize = /(lottery|\bprize\b|\bkbc\b|jackpot|you (?:have )?won|लॉटरी|பரிசு)/i.test(low);
   r('Promises a prize', prize, prize ? 'A prize that needs a call or a fee is a scam sign' : 'No prize offer');

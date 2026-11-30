@@ -6,3 +6,7 @@
   from = "/share"
   to = "/"
   status = 302
+
+# The AI listener. Netlify's AI Gateway gives it a key, so none is stored in this repository.
+[functions]
+  directory = "netlify/functions"

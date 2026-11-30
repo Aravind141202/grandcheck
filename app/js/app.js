@@ -1,6 +1,6 @@
 // Screens and conversation flow. All decisions come from rules.js, clocks.js and kit.js.
 // Text from SMS, links or speech is only ever shown with textContent, never as HTML.
-import { maskSecrets, wordsToDigits, parseCorrection, chunkDigits, parseBankSms } from './parse.js';
+import { maskSecrets, wordsToDigits, parseCorrection, chunkDigits, parseBankSms, classifyStory, spokenAmounts } from './parse.js';
 import {
   newCase, log, applySms, addPayment, applyStory, applyCorrection, missingFields,
   goldenHour, buildPacket, readyFields, payments, totalAmount, earliestPayment, checkMessage,
@@ -9,14 +9,18 @@ import {
 import { safetyFlags, ADVICE } from './safety.js';
 import { bankDeadline, firAlert, compensation } from './clocks.js';
 import { inr, copilotCards, bankNotice, mailtoLink, familyMessage, whatsappLink, EVIDENCE, EVIDENCE_TA, SECOND_SCAM } from './kit.js';
-import { explainMessage } from './explain.js';
+import { explainMessage, AI_WHY } from './explain.js';
+import { aiReady, understand } from './ai.js';
+import { command, yesNo } from './commands.js';
+import { openProbe, answerProbe, secondHearing, DONE_LINE } from './guided.js';
 import { progress, whatsLeft, asksWhatsLeft } from './progress.js';
 import { demoSms, demoSecondSms, VOICE, FAKE_MESSAGE } from './demo.js';
-import { listen, stopListening, speak, stopSpeaking, canListen, canSpeak, voiceReady, onVoicesChanged, micProblem } from './voice.js';
+import { listen, stopListening, otherReadings, speak, stopSpeaking, canListen, canSpeak, voiceReady, onVoicesChanged, micProblem } from './voice.js';
 
 const $ = s => document.querySelector(s);
 const CASE_KEY = 'grandcheck.case', TRUST_KEY = 'grandcheck.trusted', LANG_KEY = 'grandcheck.lang', UI_KEY = 'grandcheck.ui';
 const WORD_KEY = 'grandcheck.codeword', PHONE_KEY = 'grandcheck.familyphone', SIZE_KEY = 'grandcheck.text';
+const AI_KEY = 'grandcheck.ai', FREE_KEY = 'grandcheck.handsfree';
 
 function el(tag, props = {}, ...kids) {
   const node = document.createElement(tag);
@@ -54,7 +58,11 @@ let c = loadCase();
 // ---------- Speaking ----------
 // Replies follow the screen language. Tamil needs a Tamil voice in this browser; otherwise the English
 // line is spoken, so it is never silent or garbled.
+let sayCount = 0;
+let lastLine = null; // what "say that again" repeats
 async function say(line) {
+  sayCount += 1;
+  lastLine = line;
   const bar = $('#say');
   bar.hidden = false;
   bar.replaceChildren(...bi(line.ta, line.en));
@@ -89,16 +97,24 @@ async function copy(text) {
 }
 
 // When the microphone cannot be used, `typeInstead` moves her to another way in and says which.
-async function hear(onInterim, typeInstead) {
+async function hear(onInterim, typeInstead, dropped = () => false, silent = () => false) {
   const failed = code => { say(join(micProblem(code), typeInstead())); return ''; };
   if (!canListen) return failed('no_speech_recognition');
   if (navigator.onLine === false) return failed('network');
   try {
     const text = await listen({ lang: $('#lang').value, onInterim: t => onInterim(maskSecrets(t)) });
-    if (!text) await say({ ta: 'தயவுசெய்து மீண்டும் ஒருமுறை சொல்லுங்கள்.', en: 'Please say that again.' });
+    if (dropped()) return ''; // she tapped a button instead, so what the mic caught is ignored
+    if (!text && !silent()) {
+      const asked = lastLine, done = say({ ta: 'தயவுசெய்து மீண்டும் ஒருமுறை சொல்லுங்கள்.', en: 'Please say that again.' });
+      lastLine = asked; // "repeat" still repeats the question
+      await done;
+    }
     return text;
-  } catch (err) { return failed(err.message); }
+  } catch (err) { return dropped() ? '' : failed(err.message); }
 }
+// A tap on an answer button ends any listening, so the mic cannot hear the app's own reply.
+let micTurn = 0;
+function dropMic() { micTurn += 1; stopListening(); }
 
 // ---------- Conversation ----------
 const QUESTIONS = {
@@ -109,9 +125,21 @@ const QUESTIONS = {
   scam: { ta: 'அவர்கள் உங்களிடம் என்ன சொன்னார்கள்?', en: 'What did they tell you?' },
 };
 // The UTR is asked last: without the SMS she may not have it, and it must not block the rest.
-const askOrder = () => { const m = missingFields(c); return [...m.filter(f => f !== 'utr'), ...m.filter(f => f === 'utr')]; };
+// Once she has told something that named no trick, the open question becomes yes/no questions, asked
+// straight after the amount. When they run out, the app stops asking.
+function askOrder() {
+  let m = missingFields(c);
+  if (!c.scam && c.storyParts.length) {
+    m = m.filter(f => f !== 'scam');
+    if (openProbe(c)) m.splice(m[0] === 'amount' ? 1 : 0, 0, 'scam');
+  }
+  return [...m.filter(f => f !== 'utr'), ...m.filter(f => f === 'utr')];
+}
+const probing = () => (!amountPending(c) && askOrder()[0] === 'scam' ? openProbe(c) : null);
+const probeLine = p => join(p, { ta: 'ஆமா, இல்ல, அல்லது தெரியாது என்று சொல்லுங்கள்.', en: 'Say yes, no or not sure.' });
 function nextPrompt() {
   const [first] = askOrder();
+  if (first === 'scam' && openProbe(c)) return probeLine(openProbe(c));
   return first ? QUESTIONS[first] : { ta: 'விவரங்கள் தயார். 1930 அழைப்பு உதவியைத் திறக்கவும்.', en: 'Details are ready. Open the 1930 call co-pilot.' };
 }
 const join = (...lines) => ({ ta: lines.map(l => l.ta).join(' '), en: lines.map(l => l.en).join(' ') });
@@ -137,9 +165,18 @@ function mismatchReply(answer) {
   return { ta: `பரவாயில்லை. தொகை உறுதி செய்யப்படவில்லை என்று குறித்துள்ளேன். 1930-ல் அப்படியே சொல்லுங்கள்.`, en: `That is fine. I marked the amount as not confirmed. Tell 1930 that.` };
 }
 function giveAnswer(answer) {
-  if (!answerMismatch(c, answer).ok) return;
+  if (!answerMismatch(c, answer).ok) return null;
   render();
-  say(join(mismatchReply(answer), nextPrompt()));
+  return say(join(mismatchReply(answer), nextPrompt()));
+}
+
+function giveProbe(answer) {
+  const had = caseAdvice();
+  const r = answerProbe(c, answer);
+  if (!r.ok) return null;
+  render();
+  const noted = r.scam ? [{ ta: `குறித்துள்ளேன்: ${r.scam.ta}.`, en: `Noted: ${r.scam.label}.` }] : r.done ? [DONE_LINE] : [];
+  return say(join(...adviceLines(caseAdvice().filter(id => !had.includes(id))), ...noted, nextPrompt()));
 }
 
 // Which advice this case needs, from her words and the bank SMS.
@@ -166,10 +203,18 @@ function adviceCard(id) {
 const showCards = (box, ids) => $(box).replaceChildren(...ids.map(adviceCard));
 const adviceLines = ids => ids.map(id => ADVICE[id]);
 
-// Every utterance (spoken, simulated or typed) goes through here.
-function handleUtterance(raw, source, subtitle = '', sample = false) {
+// Every utterance (spoken, simulated or typed) goes through here, one at a time: a second one
+// waits while the AI listener is still reading the first.
+let turns = Promise.resolve();
+function handleUtterance(...args) { turns = turns.then(() => takeTurn(...args)).catch(err => console.error(err)); return turns; }
+
+function working(ta, en) { sayCount += 1; stopSpeaking(); const bar = $('#say'); bar.hidden = false; bar.replaceChildren(...bi(ta, en)); }
+
+async function takeTurn(raw, source, subtitle = '', sample = false) {
   const text = maskSecrets(raw).trim();
   if (!text) return;
+  const others = source === 'voice' && !sample ? otherReadings().map(maskSecrets) : [];
+  if (!sample && obey(text, others)) return;
   openCase();
   if (!sample) c.demo = false;
   if (source === 'typed') c.typedTurns++; else c.voiceTurns++;
@@ -180,23 +225,144 @@ function handleUtterance(raw, source, subtitle = '', sample = false) {
     el('span', { text: `“${text}”`, lang: langOf(text) }),
     ...(subtitle ? [el('small', { text: `English: ${subtitle}` })] : []),
   );
-  if (question) { render(); answerWhatsLeft(); return; }
+  if (question) { render(); const done = answerWhatsLeft(); if (source === 'voice') listenAfter(done); return; }
   const fix = parseCorrection(text);
+  const probe = fix ? null : probing();
+  const tellsMore = () => classifyStory(text).scam || spokenAmounts(text).length;
+  if (probe && !tellsMore()) {
+    const said = [text, ...others].map(yesNo).find(Boolean);
+    if (said) { const done = giveProbe(said); if (source === 'voice') listenAfter(done); return; }
+  }
   // While the amount question is open, a short "same / another / not sure" answers it.
   const answer = amountUnconfirmed(c) && fix?.kind !== 'last_digit' ? parseMismatchAnswer(text) : null;
-  if (answer) { giveAnswer(answer); return; }
+  if (answer) { const done = giveAnswer(answer); if (source === 'voice') listenAfter(done); return; }
   let reply;
   if (fix) reply = correctionReply(applyCorrection(c, text));
   else {
-    const before = c.mismatch, had = caseAdvice();
-    applyStory(c, text);
+    let heard = {};
+    if (aiOn() && !sample) { // sample sentences are fixed, so they stay on the rules alone
+      const mine = c;
+      render();
+      working('புரிந்துகொள்கிறேன்…', 'Understanding…');
+      heard = (await understand('story', text, amountPending(c), probe ? probe.id : '')) || {};
+      if (mine !== c) return; // the case was cleared while waiting
+      if (amountPending(c) && heard.answer) { log(c, 'Her answer (AI listening)', 'pass', heard.answer); const done = giveAnswer(heard.answer); if (source === 'voice') listenAfter(done); return; }
+      if (probe && heard.reply && !heard.scam && !tellsMore()) { log(c, 'Her answer (AI listening)', 'pass', heard.reply); const done = giveProbe(heard.reply); if (source === 'voice') listenAfter(done); return; }
+    }
+    if (others.length) {
+      const again = secondHearing(text, others);
+      if (!heard.amount && again.amount) heard = { ...heard, amount: again.amount, amountBy: 'second hearing' };
+      if (!heard.scam && again.scam) heard = { ...heard, scam: again.scam, scamBy: 'second hearing' };
+    }
+    const had = caseAdvice();
+    applyStory(c, text, Date.now(), heard);
     const parts = adviceLines(caseAdvice().filter(id => !had.includes(id)));
     if (c.amountSource === 'voice' && c.amount) parts.push({ ta: `தொகை ${c.amount} ரூபாய் என்று குறித்துள்ளேன்.`, en: `I noted ${c.amount} rupees.` });
+    if (c.doubt) parts.push({ ta: `அல்லது ${c.doubt} ரூபாயா? தவறு என்றால் "தொகை" என்று சொல்லி சரியான எண்ணைச் சொல்லுங்கள்.`, en: `Or was it ${c.doubt}? If it is wrong, say "amount" and the right number.` });
     // The question comes alone, so she knows what to answer.
-    reply = join(...parts, amountPending(c) && c.mismatch !== before ? mismatchQuestion(c.mismatch) : nextPrompt());
+    reply = join(...parts, amountPending(c) ? mismatchQuestion(c.mismatch) : nextPrompt());
   }
   render();
-  say(reply);
+  const done = say(reply);
+  if (source === 'voice' && !sample) listenAfter(done);
+}
+
+// ---------- Hands-free ----------
+// After each reply she can simply speak: the microphone opens when the reply has been spoken.
+// A tap, "stop", or two silences in a row end it.
+const handsFree = () => canListen && $('#handsFree').checked;
+let autoMic = false, silences = 0;
+// The microphone that fits what is on the screen now.
+function micNow() {
+  if ($('#pilot').open) return $('#pilotMic');
+  if (!$('#panelReal').hidden) return $('#msgMic');
+  if (!$('#onCall').hidden) return $('#onCallMic');
+  if (probing()) return $('#probeMic');
+  return amountPending(c) ? $('#answerMic') : $('#micBtn');
+}
+async function listenAfter(spoken, button = micNow) {
+  if (!handsFree()) return;
+  const mine = sayCount;
+  await spoken;
+  const target = button();
+  if (mine !== sayCount || !handsFree() || document.hidden || !target || !target.getClientRects().length || document.querySelector('.listening')) return;
+  autoMic = true;
+  target.click();
+  autoMic = false;
+}
+// Nothing heard on a microphone that opened by itself: the question is asked once more, then it waits.
+function quiet() {
+  silences += 1;
+  if (silences < 2 && lastLine) listenAfter(say(lastLine));
+  else toast(T('தயாரானதும் மைக்கைத் தொடுங்கள்.', 'Tap the microphone when you are ready.'));
+}
+
+// "Yes", "no" or "I have hung up" while she is on the first two screens.
+const HUNG_UP = /துண்டி|வெச்சிட்ட|வெச்சுட்ட|வைத்துவிட்ட|கட் (?:பண்ணிட்ட|செஞ்சிட்ட)|ஆச்சு|முடிஞ்ச|hung up|\b(?:done|finished|cut|ok|okay)\b|vechitten|cut pannitten|रख दिया|काट दिया/i;
+let misses = 0; // replies on these screens that were neither
+function onCallAnswer(text) {
+  const others = otherReadings();
+  const all = [text, ...others];
+  const said = all.map(yesNo).find(Boolean);
+  const hanging = !$('#hangUp').hidden;
+  if (hanging && (said === 'yes' || all.some(t => HUNG_UP.test(t)))) { misses = 0; $('#hungUp').click(); return; }
+  if (obey(text, others)) return;
+  if (!hanging && (said === 'no' || said === 'yes')) { misses = 0; $(said === 'no' ? '#onCallNo' : '#onCallYes').click(); return; }
+  misses += 1;
+  const done = say(hanging ? { ta: 'போனைத் துண்டித்த பிறகு "ஆச்சு" என்று சொல்லுங்கள்.', en: 'After you hang up, say "done".' }
+    : { ta: 'ஆமா அல்லது இல்ல என்று சொல்லுங்கள்.', en: 'Please say yes or no.' });
+  if (misses < 3) listenAfter(done);
+}
+
+// ---------- Spoken commands ----------
+const HELP = { ta: 'நீங்கள் சொல்லலாம்: மறுபடியும், அடுத்து என்ன, விவரங்கள் காட்டு, இது உண்மையா, நான் ஏமாந்தேன், நிறுத்து.', en: 'You can say: repeat, what is next, show my details, is this real, I have been cheated, stop.' };
+const TELL_FIRST = { ta: 'முதலில் நடந்ததைச் சொல்லுங்கள்.', en: 'First tell me what happened.' };
+// Runs a short spoken command. Returns false for anything else, which is then read as her story.
+function obey(text, others = []) {
+  const id = [text, ...others].map(command).find(Boolean);
+  if (!id) return false;
+  silences = 0;
+  const pilot = $('#pilot').open;
+  const then = line => listenAfter(say(line));
+  const toCase = () => { if (pilot) $('#pilot').close(); openCase(); render(); };
+  if (id === 'stop') {
+    stopSpeaking(); dropMic(); sayCount += 1;
+    toast(T('நிறுத்திவிட்டேன். தேவைப்படும்போது மைக்கைத் தொடுங்கள்.', 'Stopped. Tap the microphone when you need me.'));
+  } else if (id === 'repeat') listenAfter(pilot ? readCard() : say(lastLine || HELP));
+  else if (id === 'help') then(HELP);
+  else if (pilot && (id === 'next' || id === 'back')) listenAfter(stepCard(id === 'next' ? 1 : -1));
+  else if (id === 'close') { if (pilot) $('#pilot').close(); then({ ta: 'மூடிவிட்டேன்.', en: 'Closed.' }); }
+  else if (id === 'next') { if (c.started) { openCase(); render(); listenAfter(answerWhatsLeft()); } else then(HELP); }
+  else if (id === 'back' || id === 'cheated') { toCase(); then(nextPrompt()); }
+  else if (id === 'details') {
+    toCase(); openPilot();
+    if ($('#pilot').open) listenAfter(readCard()); else then(join(TELL_FIRST, nextPrompt()));
+  } else if (id === 'check') {
+    if (pilot) $('#pilot').close();
+    showTab('real');
+    then({ ta: 'அந்தச் செய்தி அல்லது அழைத்தவர் என்ன சொன்னார் என்று சொல்லுங்கள்.', en: 'Tell me what the message or the caller said.' });
+  } else if (id === 'call') {
+    // A phone call can only be started by her own tap, and the microphone then belongs to the call.
+    if (pilot) $('#pilot a.call').focus(); else { toCase(); goToCall(); }
+    say({ ta: '1930-க்கு அழைக்க, சிவப்புப் பொத்தானைத் தொடுங்கள்.', en: 'To call 1930, tap the red button.' });
+  } else if (id === 'family') {
+    toCase();
+    if ($('#kitCard').hidden) then(join(TELL_FIRST, nextPrompt()));
+    else { $('#familyBtn').focus({ preventScroll: true }); $('#familyBtn').scrollIntoView({ block: 'center' }); say({ ta: 'குடும்பத்திற்கு அனுப்ப, WhatsApp பொத்தானைத் தொடுங்கள்.', en: 'To tell your family, tap the WhatsApp button.' }); }
+  }
+  return true;
+}
+
+// ---------- AI listening ----------
+let aiThere = false;
+const aiOn = () => aiThere && $('#aiToggle').checked && navigator.onLine !== false;
+function aiNote() {
+  const note = !aiThere ? { ta: 'AI உதவி: சாவி அமைக்கப்படவில்லை. உள்ளமைந்த விதிகள் வேலை செய்கின்றன.', en: 'AI listening: key not set. The built-in rules are working.' }
+    : $('#aiToggle').checked ? { ta: 'AI உதவி இயக்கத்தில். நீங்கள் சொல்வது AI சேவைக்கு அனுப்பப்படும்; OTP, PIN, நீண்ட எண்கள் முதலில் மறைக்கப்படும்.', en: 'AI listening is on. Your words go to an AI service; OTPs, PINs and long numbers are hidden first.' }
+    : { ta: 'AI உதவி அணைக்கப்பட்டுள்ளது. எதுவும் AI-க்கு அனுப்பப்படாது.', en: 'AI listening is off. Nothing is sent to the AI.' };
+  $('#aiNote').replaceChildren(...bi(note.ta, note.en));
+  $('#aiNote').dataset.ready = String(aiThere);
+  $('#aiToggle').disabled = !aiThere;
 }
 
 const tidy = text => maskSecrets(text).replace(/\s+/g, ' ').trim();
@@ -292,7 +458,10 @@ function renderQuestions() {
     document.querySelectorAll('[data-answer]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.answer === c.mismatch.answer)));
   }
   const m = askOrder();
-  $('#ask').hidden = pending || !m.length || !(c.storyParts.length || c.sms);
+  const probe = probing();
+  $('#probe').hidden = !probe;
+  if (probe) $('#probeText').replaceChildren(...bi(probe.ta, probe.en));
+  $('#ask').hidden = pending || !!probe || !m.length || !(c.storyParts.length || c.sms);
   if (m.length) $('#ask').replaceChildren(el('strong', { text: T('அடுத்தது: ', 'Next: ') }), ...bi(QUESTIONS[m[0]].ta, QUESTIONS[m[0]].en));
 }
 
@@ -401,9 +570,9 @@ function renderProgress() {
   }));
 }
 function answerWhatsLeft() {
-  if ($('#progressCard').hidden) { say(nextPrompt()); return; }
+  if ($('#progressCard').hidden) return say(nextPrompt());
   $('#progressCard').scrollIntoView({ block: 'nearest' });
-  say(whatsLeft(c, EVIDENCE.length));
+  return say(whatsLeft(c, EVIDENCE.length));
 }
 
 function render() {
@@ -451,7 +620,8 @@ function openPilot() {
   log(c, '1930 co-pilot opened', 'pass', `${cards.length} details, one per screen`);
   render();
 }
-function readCard() { const l = cards[at].say; say(l); }
+function readCard() { return say(cards[at].say); }
+function stepCard(by) { at = Math.max(0, Math.min(at + by, cards.length - 1)); showCard(); return readCard(); }
 
 // ---------- Tab 2 ----------
 const trusted = () => $('#trustBox').value.split('\n').map(s => s.trim()).filter(Boolean);
@@ -480,7 +650,7 @@ function drawVerdict() {
     el('p', { class: 'headline' }, ...bi(V.head.ta, V.head.en)),
     el('p', { class: 'shout' }, ...bi(V.ta, V.en)),
     ...(why ? [el('div', { class: 'why' },
-      el('h3', {}, ...(why.kind === 'trick' ? bi('ஏன்?', 'Why?') : bi('இந்தச் செய்தி என்ன சொல்கிறது?', 'What this message says'))),
+      el('h3', {}, ...(why.ai ? bi('ஏன்? (AI கருத்து)', 'Why? (AI second opinion)') : why.kind === 'trick' ? bi('ஏன்?', 'Why?') : bi('இந்தச் செய்தி என்ன சொல்கிறது?', 'What this message says'))),
       el('p', {}, ...bi(why.ta, why.en)))] : []),
     el('div', { class: 'row' },
       // An ordinary debit message she did not expect goes straight into the case, SMS and all.
@@ -491,21 +661,34 @@ function drawVerdict() {
   );
   showCards('#realCards', checkCards(r));
 }
-function runCheck() {
+async function runCheck() {
   const text = maskSecrets($('#msgBox').value);
   if (!text.trim()) { toast(T('முதலில் செய்தியை ஒட்டுங்கள் அல்லது பேசுங்கள்.', 'Paste or speak the message first.')); return; }
   const sender = $('#senderBox').value;
   const result = checkMessage(text, sender, trusted());
-  checked = { r: result, text, sender, why: explainMessage(text, sender, result) };
+  const mine = { r: result, text, sender, why: explainMessage(text, sender, result) };
+  checked = mine;
   installedAsked = false;
+  if (aiOn() && result.verdict !== 'HIGH_RISK') {
+    $('#verdict').hidden = true;
+    working('AI-யும் சரிபார்க்கிறது…', 'The AI is also checking…');
+    const second = await understand('check', text);
+    if (checked !== mine) return;
+    if (second?.scam) {
+      const reason = AI_WHY[second.reason] || AI_WHY.other;
+      mine.r = { ...result, verdict: 'HIGH_RISK', trace: [...result.trace, { rule: 'AI second opinion', status: 'fail', detail: reason.en }] };
+      mine.why = { kind: 'trick', ai: true, ...reason };
+    } else if (second) mine.r = { ...result, trace: [...result.trace, { rule: 'AI second opinion', status: 'pass', detail: 'No clear scam sign. The rules\u2019 answer stands' }] };
+  }
   drawVerdict();
   renderTrace(checked.r.trace);
   showScore(`Message check: ${checked.r.trace.filter(t => t.status === 'fail').length} of ${checked.r.trace.length} warning signs`);
   // One thing at a time: an advice card says what to do; otherwise she hears why. A bank message is
   // explained before the verdict.
   const line = verdictLine(VERDICTS[checked.r.verdict]), cardsNow = adviceLines(checkCards(checked.r)), { why } = checked;
-  say(join(...(cardsNow.length || !why ? [line, ...cardsNow] : why.kind === 'trick' ? [line, why] : [why, line])));
+  const done = say(join(...(cardsNow.length || !why ? [line, ...cardsNow] : why.kind === 'trick' ? [line, why] : [why, line])));
   $('#verdict').scrollIntoView({ block: 'nearest' });
+  return done;
 }
 // "I installed a file from WhatsApp", from either tab.
 function showInstalled(inCase) {
@@ -517,11 +700,14 @@ function showInstalled(inCase) {
 
 // Where each microphone button sends her when voice cannot be used.
 function typeInstead(button) {
+  if (button.id === 'onCallMic') { $('#onCallYes').focus(); return { ta: 'பொத்தானைத் தொடுங்கள்.', en: 'Tap a button instead.' }; }
   if (button.id === 'answerMic') {
     $('[data-answer]').focus({ preventScroll: true });
     $('#mismatch').scrollIntoView({ block: 'center' });
     return { ta: 'பதில் பொத்தான்களில் ஒன்றைத் தொடுங்கள்.', en: 'Tap one of the answer buttons.' };
   }
+  if (button.id === 'probeMic') { $('[data-probe]').focus({ preventScroll: true }); return { ta: 'பதில் பொத்தான்களில் ஒன்றைத் தொடுங்கள்.', en: 'Tap one of the answer buttons.' }; }
+  if (button.id === 'pilotMic') { $('#pilotNext').focus(); return { ta: 'பொத்தான்களைப் பயன்படுத்துங்கள்.', en: 'Use the buttons.' }; }
   const box = $(button.id === 'msgMic' ? '#msgBox' : button.id === 'ackMic' ? '#ackBox' : '#typeBox');
   const closed = box.closest('details');
   if (closed) closed.open = true;
@@ -599,18 +785,23 @@ function resetCase() {
 function on(id, fn) { $(id).addEventListener('click', fn); }
 
 async function micInto(button, handle, show = t => { $('#heard').textContent = t; $('#heard').lang = langOf(t); }) {
-  if (button.classList.contains('listening')) { stopListening(); return; }
+  if (button.classList.contains('listening')) { silences = 2; stopListening(); return; }
+  const auto = autoMic;
+  let nothing = false;
+  if (!auto) silences = 0;
   stopSpeaking();
   button.classList.add('listening');
-  const label = button.querySelector('small') || button;
+  const mine = ++micTurn;
+  const label = button.querySelector('small') || button.querySelector('span:not([lang])') || button;
   const main = label !== button && button.querySelector('span[lang="ta"]');
   const old = label.textContent, oldMain = main && main.textContent;
   label.textContent = main ? 'Listening… tap again to stop' : T('கேட்கிறேன்… நிறுத்த மீண்டும் தொடுங்கள்', 'Listening… tap again to stop');
   if (main) main.textContent = 'கேட்கிறேன்… நிறுத்த மீண்டும் தொடுங்கள்';
-  const text = await hear(show, () => typeInstead(button));
+  const text = await hear(show, () => typeInstead(button), () => mine !== micTurn, () => { nothing = true; return auto; });
   button.classList.remove('listening'); label.textContent = old;
   if (main) main.textContent = oldMain;
-  if (text) handle(text);
+  if (text) { silences = 0; handle(text); }
+  else if (auto && nothing && mine === micTurn) quiet();
 }
 
 function saveAck(value) {
@@ -622,9 +813,16 @@ function saveAck(value) {
   say({ ta: 'எண் சேமிக்கப்பட்டது. cybercrime.gov.in-ல் புகாரைப் பூர்த்தி செய்யுங்கள்.', en: 'Saved. Now complete your complaint at cybercrime.gov.in.' });
 }
 
-on('#startBtn', () => { $('#startScreen').hidden = true; $('#onCall').hidden = false; $('#onCallYes').focus(); say({ ta: 'இது உங்கள் தவறு இல்லை. படிப்படியாக உதவுகிறேன். அவர்கள் இன்னும் லைனில் இருக்கிறார்களா?', en: 'It is not your fault. I will help you step by step. Are they still talking to you?' }); });
-on('#onCallYes', () => { $('#hangUp').hidden = false; $('#hungUp').focus({ preventScroll: true }); $('#hangUp').scrollIntoView({ block: 'nearest' }); say({ ta: 'இப்போதே போனைத் துண்டியுங்கள். காவல்துறை வீடியோ காலில் கைது செய்யாது.', en: 'Hang up now. Police never arrest anyone on a video call.' }); });
-for (const id of ['#onCallNo', '#hungUp']) on(id, () => { openCase(); render(); say({ ta: 'பயப்படாதீர்கள். முதலில் 1930-க்கு அழையுங்கள். பிறகு வங்கி SMS-ஐ இங்கே பேஸ்ட் செய்யுங்கள், அல்லது நடந்ததைச் சொல்லுங்கள்.', en: 'Do not worry. Call 1930 first. Then paste the bank SMS, or tell me what happened.' }); goToCall(); });
+for (const id of ['#onCallYes', '#onCallNo', '#hungUp', '#pilotNext', '#pilotBack', '#pilotRead', '#pilotClose']) on(id, dropMic); // registered first, so it runs before the reply
+on('#startBtn', () => { $('#startScreen').hidden = true; $('#onCall').hidden = false; $('#onCallYes').focus(); listenAfter(say({ ta: 'இது உங்கள் தவறு இல்லை. படிப்படியாக உதவுகிறேன். அவர்கள் இன்னும் லைனில் இருக்கிறார்களா?', en: 'It is not your fault. I will help you step by step. Are they still talking to you?' }), () => $('#onCallMic')); });
+on('#onCallYes', () => { $('#hangUp').hidden = false; $('#hungUp').focus({ preventScroll: true }); $('#hangUp').scrollIntoView({ block: 'nearest' }); listenAfter(say({ ta: 'இப்போதே போனைத் துண்டியுங்கள். காவல்துறை வீடியோ காலில் கைது செய்யாது.', en: 'Hang up now. Police never arrest anyone on a video call.' }), () => $('#onCallMic')); });
+for (const id of ['#onCallNo', '#hungUp']) on(id, () => { openCase(); render(); listenAfter(say({ ta: 'பயப்படாதீர்கள். முதலில் 1930-க்கு அழையுங்கள். பிறகு வங்கி SMS-ஐ இங்கே பேஸ்ட் செய்யுங்கள், அல்லது நடந்ததைச் சொல்லுங்கள்.', en: 'Do not worry. Call 1930 first. Then paste the bank SMS, or tell me what happened.' }), () => $('#micBtn')); goToCall(); });
+on('#onCallMic', () => micInto($('#onCallMic'), onCallAnswer, () => {}));
+// One tap, then voice: the microphone opens by itself after every reply.
+on('#startVoice', () => { $('#handsFree').checked = true; store.set(FREE_KEY, 'on'); $('#startBtn').click(); });
+on('#probeMic', () => micInto($('#probeMic'), t => handleUtterance(t, 'voice')));
+document.querySelectorAll('[data-probe]').forEach(b => b.addEventListener('click', () => { dropMic(); giveProbe(b.dataset.probe); }));
+on('#pilotMic', () => micInto($('#pilotMic'), t => { if (!obey(t, otherReadings())) listenAfter(say({ ta: 'அடுத்தது, முந்தையது, மறுபடியும் அல்லது மூடு என்று சொல்லுங்கள்.', en: 'Say next, back, repeat or close.' })); }, () => {}));
 on('#useSms', () => offerSms($('#smsBox').value));
 on('#addSms', () => { const text = $('#smsBox').value; if (!c.sms) useSms(text); else if (!text.trim() || tidy(text) === c.sms.raw) { $('#smsBox').value = ''; $('#smsBox').focus(); toast(T('அடுத்த SMS-ஐ ஒட்டி, மீண்டும் தொடுங்கள்.', 'Paste the next SMS, then tap again.')); } else useSms(text, true); });
 const choose = extra => { const text = $('#choice').dataset.sms; $('#choice').close(); useSms(text, extra); };
@@ -637,8 +835,8 @@ on('#micBtn', () => micInto($('#micBtn'), t => handleUtterance(t, 'voice')));
 on('#typeBtn', () => { handleUtterance($('#typeBox').value, 'typed'); $('#typeBox').value = ''; });
 on('#openPilot', openPilot);
 on('#openPilotTop', openPilot);
-on('#pilotNext', () => { at = Math.min(at + 1, cards.length - 1); showCard(); readCard(); if ($('#pilotNext').disabled) $('#pilotClose').focus(); });
-on('#pilotBack', () => { at = Math.max(at - 1, 0); showCard(); readCard(); if ($('#pilotBack').disabled) $('#pilotNext').focus(); });
+on('#pilotNext', () => { stepCard(1); if ($('#pilotNext').disabled) $('#pilotClose').focus(); });
+on('#pilotBack', () => { stepCard(-1); if ($('#pilotBack').disabled) $('#pilotNext').focus(); });
 on('#pilotRead', readCard);
 on('#pilotClose', () => $('#pilot').close());
 on('#copyNotice', () => { copy($('#notice').textContent); log(c, 'Bank notice copied', 'pass', new Date().toLocaleString('en-IN')); renderTrace(); });
@@ -647,9 +845,16 @@ on('#ackMic', () => micInto($('#ackMic'), saveAck));
 on('#printBtn', () => { buildPrint(); window.print(); });
 on('#checkBtn', runCheck);
 // Speaking about a call has no sender, so an old sender name must not vouch for it.
-on('#msgMic', () => micInto($('#msgMic'), t => { $('#msgBox').value = maskSecrets(t); $('#senderBox').value = ''; runCheck(); }, t => { $('#msgBox').value = t; }));
+on('#msgMic', () => {
+  const before = $('#msgBox').value;
+  micInto($('#msgMic'), t => {
+    if (obey(t, otherReadings())) { $('#msgBox').value = before; return; } // a command is not a message to check
+    $('#msgBox').value = maskSecrets(t); $('#senderBox').value = '';
+    runCheck().then(() => listenAfter(Promise.resolve()));
+  }, t => { $('#msgBox').value = t; });
+});
 on('#answerMic', () => micInto($('#answerMic'), t => handleUtterance(t, 'voice')));
-document.querySelectorAll('[data-answer]').forEach(b => b.addEventListener('click', () => giveAnswer(b.dataset.answer)));
+document.querySelectorAll('[data-answer]').forEach(b => b.addEventListener('click', () => { dropMic(); giveAnswer(b.dataset.answer); }));
 document.querySelectorAll('[data-installed]').forEach(b => b.addEventListener('click', () => showInstalled(!!b.closest('#panelCheated'))));
 on('#tabCheated', () => { showTab('cheated'); renderTrace(); });
 on('#tabReal', () => showTab('real'));
@@ -699,6 +904,14 @@ document.querySelectorAll('[data-ui-set]').forEach(b => b.addEventListener('clic
   $('#voiceBadge').hidden = true; // the Tamil-voice note returns with the next Tamil reply
   render(); drawVerdict();
 }));
+for (const [id, key, fallback] of [['#aiToggle', AI_KEY, 'on'], ['#handsFree', FREE_KEY, 'off']]) {
+  $(id).checked = (store.get(key) || fallback) === 'on';
+  $(id).addEventListener('change', () => { store.set(key, $(id).checked ? 'on' : 'off'); if (!$(id).checked) { sayCount += 1; stopListening(); } aiNote(); });
+}
+aiNote();
+const findAi = () => { if (navigator.onLine !== false) aiReady().then(ready => { aiThere = ready; aiNote(); }); };
+findAi();
+addEventListener('online', findAi);
 browserNote();
 for (const type of ['online', 'offline']) addEventListener(type, browserNote);
 checkTamilVoice();

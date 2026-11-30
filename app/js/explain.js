@@ -45,3 +45,15 @@ export function explainMessage(text, sender, result) {
     ta: `இந்தச் செய்தியின்படி, ${day ? `${day} அன்று ` : ''}${time ? `${time} மணிக்கு ` : ''}உங்கள் ${bankTa}கணக்கிலிருந்து ${s.amount} ரூபாய் போனது${s.payee ? ` (${s.payee})` : ''}. இதை நீங்கள் அனுப்பவில்லை என்றால், உடனே 1930-க்கும் வங்கிக்கும் அழையுங்கள்.`,
     en: `This message says ${s.amount} rupees left your ${s.bank ? `${s.bank.name} ` : ''}account${day ? ` on ${day}` : ''}${time ? ` at ${time}` : ''}${s.payee ? `, to ${s.payee}` : ''}. If you did not make this payment, call 1930 and your bank now.` };
 }
+
+// Fixed lines for the AI second opinion. The AI picks a reason; it never writes what she hears.
+export const AI_WHY = {
+  police_threat: { ta: 'காவல்துறை அல்லது அதிகாரி என்று மிரட்டுவது போல் உள்ளது. காவல்துறை போனில் பணம் கேட்காது.', en: 'It sounds like someone posing as police or an official. Police do not demand money by phone.' },
+  otp_or_pin: { ta: 'ரகசிய எண் அல்லது OTP கேட்பது போல் உள்ளது. யாரிடமும் சொல்லாதீர்கள்.', en: 'It seems to ask for a code or PIN. Never share it.' },
+  pay_first: { ta: 'பணம் கட்டச் சொல்கிறார்கள். அனுப்பும் முன் குடும்பத்தினரிடம் கேளுங்கள்.', en: 'It asks you to pay. Ask family before sending anything.' },
+  family_emergency: { ta: 'குடும்பத்தினர் ஆபத்தில் என்று சொல்வது போல் உள்ளது. உங்களுக்குத் தெரிந்த எண்ணில் அழையுங்கள்.', en: 'It seems to claim a relative is in trouble. Call them on the number you know.' },
+  link_or_app: { ta: 'லிங்க் அல்லது ஆப் மூலம் ஏமாற்ற முயல்வது போல் உள்ளது. தொடாதீர்கள்.', en: 'It pushes a link or an app. Do not open or install it.' },
+  prize_or_job: { ta: 'பரிசு அல்லது எளிய வேலை என்று ஆசை காட்டுவது போல் உள்ளது.', en: 'It dangles a prize or an easy job.' },
+  investment: { ta: 'அதிக லாபம் என்று பணம் கேட்பது போல் உள்ளது.', en: 'It promises easy profit to get your money.' },
+  other: { ta: 'இதில் மோசடி அறிகுறிகள் இருப்பது போல் தெரிகிறது. குடும்பத்தினரிடம் கேளுங்கள்.', en: 'This may be a scam. Ask family first.' },
+};

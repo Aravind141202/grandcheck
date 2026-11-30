@@ -1,8 +1,8 @@
 // Service worker: makes the app installable, keeps it working with no network,
 // and receives a bank SMS shared from the phone without sending it to any server.
-const CACHE = 'grandcheck-v9';
+const CACHE = 'grandcheck-v11';
 const FILES = ['/', '/index.html', '/css/style.css', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png',
-  ...['app', 'parse', 'rules', 'clocks', 'kit', 'safety', 'explain', 'progress', 'demo', 'voice'].map(n => `/js/${n}.js`)];
+  ...['app', 'parse', 'rules', 'clocks', 'kit', 'safety', 'explain', 'progress', 'aifields', 'ai', 'commands', 'guided', 'demo', 'voice'].map(n => `/js/${n}.js`)];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(
@@ -11,6 +11,7 @@ self.addEventListener('activate', e => e.waitUntil(
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return;
+  if (url.pathname.startsWith('/api/')) return; // AI answers are never saved
   // Android "Share → GrandCheck": read the text here and pass it on after "#", which stays on the phone.
   if (e.request.method === 'POST' && url.pathname === '/share') {
     e.respondWith(e.request.formData().then(form => {
