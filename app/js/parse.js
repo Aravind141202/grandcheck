@@ -4,13 +4,14 @@
 
 // ---------- Banks: SMS sender header -> bank ----------
 export const BANKS = {
-  SBI:   { name: 'State Bank of India', site: 'https://sbi.co.in', headers: ['SBIINB', 'SBIUPI', 'SBIPSG', 'CBSSBI', 'ATMSBI'], words: ['sbi', 'state bank', 'ஸ்டேட் பேங்க்', 'एसबीआई', 'स्टेट बैंक'] },
-  HDFC:  { name: 'HDFC Bank', site: 'https://www.hdfcbank.com', headers: ['HDFCBK', 'HDFCBN'], words: ['hdfc'] },
-  ICICI: { name: 'ICICI Bank', site: 'https://www.icicibank.com', headers: ['ICICIB', 'ICICIT'], words: ['icici'] },
-  AXIS:  { name: 'Axis Bank', site: 'https://www.axisbank.com', headers: ['AXISBK', 'AXISMR'], words: ['axis'] },
-  KOTAK: { name: 'Kotak Mahindra Bank', site: 'https://www.kotak.com', headers: ['KOTAKB'], words: ['kotak'] },
-  IOB:   { name: 'Indian Overseas Bank', site: 'https://www.iob.in', headers: ['IOBCHN', 'IOBANK'], words: ['indian overseas', 'iob'] },
-  CANARA:{ name: 'Canara Bank', site: 'https://canarabank.com', headers: ['CANBNK'], words: ['canara'] },
+  SBI:   { name: 'State Bank of India', site: 'https://sbi.co.in', headers: ['SBIINB', 'SBIUPI', 'SBIPSG', 'CBSSBI', 'ATMSBI'], words: ['sbi', 'state bank', 'ஸ்டேட் பேங்க்', 'ஸ்டேட் பாங்க்', 'எஸ்பிஐ', 'எஸ் பி ஐ', 'एसबीआई', 'स्टेट बैंक'] },
+  HDFC:  { name: 'HDFC Bank', site: 'https://www.hdfcbank.com', headers: ['HDFCBK', 'HDFCBN'], words: ['hdfc', 'எச்டிஎஃப்சி', 'ஹெச்டிஎஃப்சி', 'எச்.டி.எஃப்.சி'] },
+  ICICI: { name: 'ICICI Bank', site: 'https://www.icicibank.com', headers: ['ICICIB', 'ICICIT'], words: ['icici', 'ஐசிஐசிஐ'] },
+  AXIS:  { name: 'Axis Bank', site: 'https://www.axisbank.com', headers: ['AXISBK', 'AXISMR'], words: ['axis', 'ஆக்சிஸ் பேங்க்', 'ஆக்ஸிஸ் பேங்க்'] },
+  KOTAK: { name: 'Kotak Mahindra Bank', site: 'https://www.kotak.com', headers: ['KOTAKB'], words: ['kotak', 'கோடக்'] },
+  IOB:   { name: 'Indian Overseas Bank', site: 'https://www.iob.in', headers: ['IOBCHN', 'IOBANK'], words: ['indian overseas', 'iob', 'ஐஓபி', 'இந்தியன் ஓவர்சீஸ்'] },
+  INDIAN:{ name: 'Indian Bank', headers: ['INDBNK'], words: ['indian bank', 'இந்தியன் பேங்க்', 'இந்தியன் வங்கி'] },
+  CANARA:{ name: 'Canara Bank', site: 'https://canarabank.com', headers: ['CANBNK'], words: ['canara', 'கனரா'] },
   PNB:   { name: 'Punjab National Bank', site: 'https://www.pnbindia.in', headers: ['PNBSMS'], words: ['pnb', 'punjab national'] },
 };
 
@@ -172,6 +173,9 @@ const TENS = {
   'ninety': 90, 'thonnooru': 90, 'தொண்ணூறு': 90, 'hundred': 100, 'nooru': 100, 'நூறு': 100, 'sau': 100, 'सौ': 100,
   'இருபத்து': 20, 'இருபத்தி': 20, 'முப்பத்து': 30, 'முப்பத்தி': 30, 'நாற்பத்து': 40, 'நாற்பத்தி': 40, 'ஐம்பத்து': 50, 'ஐம்பத்தி': 50,
   'दस': 10, 'बीस': 20, 'पच्चीस': 25, 'तीस': 30, 'चालीस': 40, 'अडतालीस': 48, 'पचास': 50, 'साठ': 60, 'सत्तर': 70, 'अस्सी': 80, 'नब्बे': 90,
+  'eleven': 11, 'twelve': 12, 'thirteen': 13, 'fourteen': 14, 'fifteen': 15, 'sixteen': 16, 'seventeen': 17, 'eighteen': 18, 'nineteen': 19,
+  'irupathi': 20, 'muppathi': 30, 'naapathu': 40, 'naapathi': 40, 'narpathi': 40, 'naarpathi': 40, 'nalapathu': 40, 'nalapathi': 40, 'ambathu': 50, 'ambathi': 50, 'aimbathi': 50,
+  'நூற்று': 100, 'நூற்றி': 100, 'நூத்தி': 100, 'ஐந்நூறு': 500, 'ஐநூத்தி': 500, 'ஐநூற்றி': 500, 'ஐநூற்று': 500, 'இருநூத்தி': 200, 'இருநூற்றி': 200, 'தொள்ளாயிரத்து': 900,
   'डेढ': 1.5, 'ढाई': 2.5, 'बारह': 12, 'पंद्रह': 15, 'अठारह': 18, 'पैंतीस': 35, 'पैंतालीस': 45, 'पचपन': 55, 'पैंसठ': 65, 'पचहत्तर': 75,
   'இருநூறு': 200, 'முந்நூறு': 300, 'நானூறு': 400, 'ஐநூறு': 500, 'அறுநூறு': 600, 'எழுநூறு': 700, 'எண்ணூறு': 800, 'தொள்ளாயிரம்': 900,
 };
@@ -181,12 +185,76 @@ const MULT = {
   'crore': 1e7, 'kodi': 1e7, 'கோடி': 1e7,
   'hazaar': 1e3, 'hazar': 1e3, 'हजार': 1e3, 'लाख': 1e5, 'करोड': 1e7,
 };
-// Tamil often joins the number and "thousand" into one word, so split it first.
-const FUSED = { 'ஐந்தாயிரம்': 5, 'ஓராயிரம்': 1, 'இரண்டாயிரம்': 2, 'ரெண்டாயிரம்': 2, 'மூவாயிரம்': 3, 'மூணாயிரம்': 3, 'நான்காயிரம்': 4, 'நாலாயிரம்': 4, 'ஐயாயிரம்': 5, 'அஞ்சாயிரம்': 5,
-  'ஆறாயிரம்': 6, 'ஏழாயிரம்': 7, 'எட்டாயிரம்': 8, 'ஒன்பதாயிரம்': 9, 'பத்தாயிரம்': 10, 'இருபதாயிரம்': 20, 'முப்பதாயிரம்': 30, 'நாற்பதாயிரம்': 40, 'ஐம்பதாயிரம்': 50 };
-// "ஐயாயிரத்து" (five thousand and ...) is the joining form of "ஐயாயிரம்".
-const splitFused = s => Object.entries(FUSED).reduce((out, [word, n]) =>
-  out.split(word).join(`${n} ஆயிரம்`).split(`${word.slice(0, -2)}த்து`).join(`${n} ஆயிரம்`), String(s || ''));
+// ---------- Tamil number words ----------
+// Spoken Tamil joins numbers: "நாப்பத்தெட்டாயிரம்" is forty-eight + thousand. They are built from parts.
+const UNITS_TA = [[1, 'ஒன்று ஒன்னு ஒண்ணு'], [2, 'இரண்டு ரெண்டு'], [3, 'மூன்று மூணு'], [4, 'நான்கு நாலு'], [5, 'ஐந்து அஞ்சு'],
+  [6, 'ஆறு'], [7, 'ஏழு'], [8, 'எட்டு'], [9, 'ஒன்பது ஒம்பது ஒம்போது']];
+const TEENS_TA = [[10, 'பத்து'], [11, 'பதினொன்று பதினொன்னு பதினொண்ணு பதினொரு'], [12, 'பன்னிரண்டு பன்னிரெண்டு பன்னெண்டு'],
+  [13, 'பதின்மூன்று பதிமூன்று பதிமூணு'], [14, 'பதினான்கு பதினாலு'], [15, 'பதினைந்து பதினஞ்சு'], [16, 'பதினாறு'], [17, 'பதினேழு'],
+  [18, 'பதினெட்டு'], [19, 'பத்தொன்பது பத்தொம்பது']];
+// Each ten: its full forms, then the stems that join to "து", "தி" or the next digit.
+const TENS_TA = [[20, 'இருபது இருவது', 'இருபத்த இருவத்த'], [30, 'முப்பது', 'முப்பத்த'], [40, 'நாற்பது நாப்பது', 'நாற்பத்த நாப்பத்த'],
+  [50, 'ஐம்பது அம்பது', 'ஐம்பத்த அம்பத்த'], [60, 'அறுபது அறுவது', 'அறுபத்த அறுவத்த'], [70, 'எழுபது எழுவது', 'எழுபத்த எழுவத்த'],
+  [80, 'எண்பது எம்பது', 'எண்பத்த எம்பத்த'], [90, 'தொண்ணூறு', 'தொண்ணூற்ற தொண்ணூத்த']];
+const HALVES_TA = [[1.5, 'ஒன்றரை ஒன்னரை ஒண்ணரை'], [2.5, 'இரண்டரை ரெண்டரை'], [3.5, 'மூன்றரை மூணரை'], [4.5, 'நான்கரை நாலரை'],
+  [5.5, 'ஐந்தரை அஞ்சரை'], [6.5, 'ஆறரை'], [7.5, 'ஏழரை'], [8.5, 'எட்டரை'], [9.5, 'ஒன்பதரை'], [10.5, 'பத்தரை'],
+  [11.5, 'பதினொன்றரை பதினொன்னரை'], [12.5, 'பன்னிரண்டரை பன்னெண்டரை']];
+const VOWEL_SIGNS = { 'அ': '', 'ஆ': 'ா', 'இ': 'ி', 'ஈ': 'ீ', 'உ': 'ு', 'ஊ': 'ூ', 'எ': 'ெ', 'ஏ': 'ே', 'ஐ': 'ை', 'ஒ': 'ொ', 'ஓ': 'ோ' };
+
+const TAMIL_NUMBERS = (() => {
+  const map = new Map();
+  const add = (word, n) => map.set(word.normalize('NFC'), n);
+  const words = list => list.split(' ');
+  for (const [n, list] of [...UNITS_TA, ...TEENS_TA, ...HALVES_TA]) for (const w of words(list)) add(w, n);
+  for (const [n, full, stems] of TENS_TA) {
+    for (const w of words(full)) add(w, n);
+    for (const stem of words(stems)) {
+      add(`${stem}ு`, n); add(`${stem}ி`, n);
+      for (const [u, list] of UNITS_TA) for (const unit of words(list)) {
+        const sign = VOWEL_SIGNS[unit[0]];
+        if (sign !== undefined) add(stem + sign + unit.slice(1), n + u);
+        add(`${stem}ு${unit}`, n + u); add(`${stem}ி${unit}`, n + u);
+      }
+    }
+  }
+  return map;
+})();
+// Forms of "<number> thousand" whose first part is not a number word by itself.
+const THOUSAND_STEMS = { 'ஓர': 1, 'ஈர': 2, 'மூவ': 3, 'ஐய': 5 };
+// The same joined forms written in English letters: "naapathi", "ettaayiram".
+const TANGLISH = { onnu: 1, rendu: 2, moonu: 3, naalu: 4, anju: 5, aaru: 6, ezhu: 7, ettu: 8, ombathu: 9, onbathu: 9, ombodhu: 9, pathu: 10 };
+const HUNDRED_WORD = /(நூறு|நூற்று|நூற்றி|நூத்தி|நூத்து|ூறு|ூத்தி|ூற்றி|ூற்று)$/;
+
+// Tamil number words become digits, and "thousand" / "lakh" are written one way.
+export function tamilNumbers(text) {
+  const tokens = String(text || '').normalize('NFC')
+    .replace(/\bhalf a lakh\b|(?<![\u0B80-\u0BFF])அரை\s+(?:லட்சம்|லக்ஷம்)/gi, '50000')
+    .replace(/\ba (?=(?:lakh|thousand|crore)\b)/gi, '1 ')
+    .split(/\s+/).filter(Boolean);
+  const out = [];
+  tokens.forEach((token, i) => {
+    const word = token.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, '');
+    const swapIn = value => out.push(token.replace(word, () => value));
+    if (TAMIL_NUMBERS.has(word)) return swapIn(String(TAMIL_NUMBERS.get(word)));
+    const joined = word.indexOf('ாயிர');
+    if (joined > 0) {
+      const stem = word.slice(0, joined);
+      const n = TAMIL_NUMBERS.get(`${stem}ு`) ?? THOUSAND_STEMS[stem];
+      if (n !== undefined) return swapIn(`${n} ஆயிரம்`);
+    }
+    const latin = word.toLowerCase().match(/^([a-z]+?)a{1,2}yiram$/);
+    if (latin && TANGLISH[`${latin[1]}u`]) return swapIn(`${TANGLISH[`${latin[1]}u`]} aayiram`);
+    const unit = /^ஆயிர/.test(word) ? 'ஆயிரம்' : /^(லட்ச|லக்ஷ)/.test(word) ? 'லட்சம்' : null;
+    if (!unit) return out.push(token);
+    // "ஆயிரத்து ஐநூறு" is 1500 and "லட்சம் ரூபாய்" is one lakh, though no "one" was said.
+    const before = (out[out.length - 1] || '').toLowerCase();
+    const counted = /\d$/.test(before) || /^(ஒரு|oru|ek|பல|சில)$/.test(before) || HUNDRED_WORD.test(before);
+    const next = tokens[i + 1] || '';
+    const alone = !counted && (/^(ரூபா|rupee|roobai)/i.test(next) || (/த்(து|தி)$/.test(word) && HUNDRED_WORD.test(next)));
+    return swapIn(alone ? `1 ${unit}` : unit);
+  });
+  return out.join(' ');
+}
 const ONE_BEFORE_MULT = ['oru', 'ஒரு', 'ek'];
 
 // Turn digit words into digits so "ettu ombodhu" -> "8 9"; keeps everything else.
@@ -201,7 +269,7 @@ export function wordsToDigits(text) {
 
 // Find rupee amounts in speech: "48 aayiram", "48,000", "1.5 lakh", "நாற்பது எட்டு ஆயிரம்".
 export function spokenAmounts(text) {
-  const t = wordsToDigits(splitFused(text)).toLowerCase()
+  const t = wordsToDigits(tamilNumbers(text).replace(/(?<=[a-z])-(?=[a-z])/gi, ' ')).toLowerCase() // "forty-eight"
     .replace(/(?<!\d)(?:\+?91[\s-]*)?[6-9](?:[\s-]?\d){9}(?!\d)/g, ' ')        // phone numbers
     .replace(/\b\d{12,}\b|\b\d{4}[\s-]\d{4}[\s-]\d{4}\b/g, ' ')               // UTRs
     .replace(/(\d),(?=\d)/g, '$1')
@@ -225,7 +293,8 @@ export function spokenAmounts(text) {
   toks.forEach((w, i) => {
     if (/^\d+(\.\d+)?$/.test(w)) {
       const n = parseFloat(w);
-      if (small !== null && small % 10 === 0 && small < 100 && n < 10) small += n;  // "40 8" -> 48
+      const joins = (small % 10 === 0 && small < 100 && n < 10) || (small >= 100 && small % 100 === 0 && n < 100);
+      if (small !== null && joins && Number.isInteger(n)) small += n;               // "40 8" -> 48, "100 50" -> 150
       else if (small !== null) { finish(); small = n; }
       else small = n;
     } else if (w === 'and' && total !== null && small === null) {
@@ -263,7 +332,7 @@ export function spokenPhones(text) {
 // ---------- What happened: scam type and contact mode ----------
 const SCAM_TYPES = [
   { id: 'digital_arrest', label: 'Impersonation / "digital arrest" (fake police, CBI, customs)', ta: 'போலி போலீஸ் / டிஜிட்டல் அரெஸ்ட்', sub: 'Fraud Call / Vishing',
-    words: ['पुलिस', 'गिरफ्तार', 'अरेस्ट', 'पार्सल', 'digital arrest', 'டிஜிட்டல் அரெஸ்ட்', 'police', 'போலீஸ்', 'cbi', 'customs', 'court', 'arrest', 'அரெஸ்ட்', 'parcel', 'பார்சல்', 'drugs'] },
+    words: ['पुलिस', 'गिरफ्तार', 'अरेस्ट', 'पार्सल', 'digital arrest', 'டிஜிட்டல் அரெஸ்ட்', 'police', 'போலீஸ்', 'போலிஸ்', 'cbi', 'customs', 'court', 'arrest', 'அரெஸ்ட்', 'parcel', 'பார்சல்', 'drugs'] },
   { id: 'kyc', label: 'Fake KYC / bank update', ta: 'போலி KYC', sub: 'Internet Banking Related Fraud',
     words: ['केवाईसी', 'खाता बंद', 'kyc', 'கேஒய்சி', 'pan update', 'account block', 'blocked', 'link click', 'லிங்க்'] },
   { id: 'investment', label: 'Investment / trading scam', ta: 'முதலீட்டு மோசடி', sub: 'Demat/Depository Fraud',
@@ -275,7 +344,7 @@ const SCAM_TYPES = [
   { id: 'job', label: 'Job / task scam', ta: 'வேலை மோசடி', sub: 'UPI Related Frauds',
     words: ['नौकरी', 'job', 'வேலை', 'task', 'part time', 'work from home', 'like youtube'] },
   { id: 'lottery', label: 'Lottery / prize scam', ta: 'பரிசு மோசடி', sub: 'UPI Related Frauds',
-    words: ['लॉटरी', 'इनाम', 'lottery', 'prize', 'பரிசு', 'gift', 'kbc', 'won'] },
+    words: ['लॉटरी', 'इनाम', 'lottery', 'prize', 'பரிசு', 'லாட்டரி', 'gift', 'kbc', 'won'] },
   { id: 'relative', label: 'Fake relative / friend in trouble (voice cloning)', ta: 'போலி உறவினர்', sub: 'Fraud Call / Vishing',
     words: ['बेटा', 'बेटी', 'पोता', 'son', 'மகன்', 'daughter', 'மகள்', 'grandson', 'பேரன்', 'friend', 'hospital', 'accident', 'பையன்'] },
 ];
@@ -315,9 +384,10 @@ const MORNING = ['kaalai', 'காலை', 'morning', 'subah', 'सुबह'];
 const lastOf = (s, words) => Math.max(-1, ...words.map(w => s.lastIndexOf(w)));
 
 export function spokenTime(text) {
-  const t = wordsToDigits(text).toLowerCase();
+  const t = wordsToDigits(tamilNumbers(text)).toLowerCase()
+    .replace(/\b(\d{1,2})\.5(?=\s*(?:மணி|mani\b))/g, '$1:30');                    // "பத்தரை மணி"
   // A time needs a time cue: "10:15", "10 mani", "10 pm". "1.50 lakh" is money.
-  const m = t.match(/(?<![\d:.])([01]?\d|2[0-3]):([0-5]\d)(?!\d)/) || t.match(/(?<![\d.])(1[0-2]|0?[1-9])\s*(?:mani\b|மணி|baje\b|बजे|o'?clock|am\b|pm\b)/);
+  const m = t.match(/(?<![\d:.])([01]?\d|2[0-3]):([0-5]\d)(?!\d)/) || t.match(/(?<![\d.])(1[0-2]|0?[1-9])\s*(?:mani\b(?!\s*neram)|மணி(?!\s*நேர)|baje\b|बजे|o'?clock|am\b|pm\b)/);
   if (!m) return null;
   let h = +m[1];
   const min = m[2] ? +m[2] : 0;

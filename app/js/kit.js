@@ -1,6 +1,7 @@
 // The action kit: 1930 call cards, the bank notice, the family message. All built by rules.
 import { chunkDigits } from './parse.js';
 import { payments, totalAmount, narrative, amountUnconfirmed } from './rules.js';
+import { progress } from './progress.js';
 
 export const inr = n => `₹${Number(n).toLocaleString('en-IN')}`;
 // "4321" -> "4 3 2 1" so speech reads each digit.
@@ -64,16 +65,31 @@ export function bankNotice(c, now = Date.now()) {
 
 export const mailtoLink = n => `mailto:?subject=${encodeURIComponent(n.subject)}&body=${encodeURIComponent(n.body)}`;
 
+// For family: Tamil first, then English, so a parent at home and a child abroad read the same case.
 export function familyMessage(c) {
   const list = payments(c);
   const utrs = list.map(p => p.utr).filter(Boolean).join(', ');
-  return [
+  const amount = list.length ? inr(totalAmount(c)) : '';
+  const bank = c.bank?.name || '';
+  const unsure = amountUnconfirmed(c);
+  const { items, next } = progress(c, EVIDENCE.length);
+  const done = items.filter(i => i.done);
+  const ta = [
+    'மோசடி எச்சரிக்கை. எனக்கு இப்போது உதவி தேவை.',
+    amount ? `${amount} போனது${bank ? ` (${bank})` : ''}${unsure ? ', தொகை உறுதி செய்யப்படவில்லை' : ''}.` : '',
+    utrs ? `UTR: ${utrs}.` : '',
+    done.length ? `முடிந்தது: ${done.map(i => i.ta).join(', ')}.` : '',
+    next ? `அடுத்தது: ${next.doTa}.` : '',
+  ];
+  const en = [
     'FRAUD ALERT. I need help now.',
-    list.length ? `${inr(totalAmount(c))} lost${c.bank ? ` from ${c.bank.name}` : ''}.` : '',
+    amount ? `${amount} lost${bank ? ` from ${bank}` : ''}${unsure ? ' (amount not confirmed)' : ''}.` : '',
     utrs ? `UTR: ${utrs}.` : '',
     c.scam ? `Scam: ${c.scam.label}.` : '',
-    'Please help me call 1930 and the bank.',
-  ].filter(Boolean).join(' ');
+    done.length ? `Done: ${done.map(i => i.en).join(', ')}.` : '',
+    next ? `Next: please help me ${next.doEn}.` : '',
+  ];
+  return [ta, en].map(lines => lines.filter(Boolean).join(' ')).join('\n\n');
 }
 export const whatsappLink = text => `https://wa.me/?text=${encodeURIComponent(text)}`;
 

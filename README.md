@@ -13,6 +13,9 @@ The screen is in English by default. The **English / தமிழ்** switch at
 | Before a scam | Speak what the caller said, or paste a message. The answer is **High risk**, **Warning signs, ask family** or **No scam signs found** (never "safe"). |
 | During a scam | "Are they still talking to you?" and a spoken instruction to hang up. A **family code word** card with a button that calls the family's real number. |
 | After a scam | 1930 call cards, a timed bank notice, complaint fields, two countdowns. If the amount she says differs from the bank SMS, she is **asked by voice**: same payment, another payment, or not sure. |
+| Days later | **What’s left?** Five steps (call 1930, tell the bank, file, keep evidence, tell family), marked by her. Ask “அடுத்து என்ன?” (what next?) by voice. The family WhatsApp message goes in Tamil and English. |
+| Any bank message | A bank debit, credit or one-time-code message is put in plain words. A risky one says **why**. An unknown debit goes into the case with one tap. |
+| Easier to use | **A+** for larger text. Tamil amounts as people say them (for example நாப்பத்தெட்டாயிரம், ஒன்றரை லட்சம்). |
 | Special traps | Call-forwarding codes (`*401*` and similar) with `##002#` steps, a file installed from WhatsApp, UPI AutoPay, "enter your PIN to receive money", pension life-certificate links. |
 
 ## Start in one command
@@ -45,6 +48,8 @@ Then try the second row:
 - **Simulate Hindi voice:** starts the sample case again and runs a Hindi story through the same rules (it asks first if you have done more steps).
 - **Try “Is this real?”:** a fake electricity KYC message is marked high risk. The family-verified sender list starts empty.
 - On that tab, type `Dial *401*9876543210# to confirm your parcel` for the call-forwarding card, or `Someone called saying my grandson is in hospital` for the family code word card.
+- On **Is this real?**, paste a bank debit message: it is explained in plain words, with **I did not make this payment**.
+- Back on the first tab, mark a step in **What’s left?**, or type `what's left?` under **Type instead**.
 - **Reset:** clears the case.
 
 All demo names, numbers and IDs are made-up samples.
@@ -89,6 +94,8 @@ app/
   js/parse.js                 Bank SMS, spoken numbers, scam keywords, masking
   js/rules.js                 Case state, amount question, corrections, complaint packet, message check
   js/safety.js                Scam patterns and advice cards (forwarding, family call, AutoPay, links)
+  js/explain.js               Plain words for a message: why it is a trick, or what it says
+  js/progress.js              The "What's left?" steps and the spoken answer
   js/clocks.js                Golden hour, bank deadline, FIR note, compensation estimate
   js/kit.js                   1930 cards, bank notice, family message
   js/voice.js                 Speech input and output
@@ -116,9 +123,11 @@ python tests/e2e.py
 
 | Environment | What ran | Result |
 |---|---|---|
-| Node 22.12.0 | `npm test`: syntax checks and unit tests | 69 of 69 tests passed |
-| Chrome desktop, 1366px, Playwright, app served by Docker nginx | First screen, English and Tamil screens, demo flow, amount question, advice cards, message check, shared-text safety, simulated share POST, offline reload | 62 of 62 checks passed |
-| Same Chrome, 375px viewport emulation | Same checks | 62 of 62 checks passed |
+| Node 22.12.0 | `npm test`: syntax checks and unit tests | 83 of 83 tests passed |
+| Chrome desktop, 1366px, Playwright, app served by Docker nginx | First screen, English and Tamil screens, demo flow, amount question, advice cards, message check, shared-text safety, simulated share POST, offline reload, What’s left, plain-words messages, larger text | 80 of 80 checks passed |
+| Same Chrome, 375px viewport emulation | Same checks, plus the phone header and folded rules panel | 83 of 83 checks passed |
+| Same Chrome, stand-in speech engine and microphone | Late-loading voices, long replies, no Tamil voice, unsupported browser, blocked mic, offline, no stray text | 21 of 21 checks passed |
+| Chrome on a Windows laptop, real speech engine | The three-part opening reply, spoken in English (this laptop has no Tamil voice) | Played to the end |
 | Real phone | Not tested | None |
 | Real microphone speech | Not tested | None |
 
@@ -137,10 +146,13 @@ The rules were then widened, and those scam messages are now flagged. That does 
 ## Known limits
 
 - **Nothing is filed automatically.** There is no public 1930 or portal filing API. You call 1930, send the bank notice and file at cybercrime.gov.in yourself.
-- Speech input needs Chrome or Edge and internet. The browser vendor's speech service processes the audio. Typing and the rules work offline after the app has been loaded and saved once.
-- Spoken replies follow the screen language. Tamil replies need a Tamil voice in the browser; otherwise they are in English. Hindi is understood, but there is no Hindi screen or Hindi reply.
+- Speech input needs Chrome or Edge and internet. When the browser, permission or connection does not allow it, the app says why and moves to the typing box. The browser vendor's speech service processes the audio. Typing and the rules work offline after the app has been loaded and saved once.
+- Spoken replies follow the screen language. Tamil replies need a Tamil voice in the browser; otherwise they are in English, and the start screen says so. Hindi is understood, but there is no Hindi screen or Hindi reply.
 - In Tamil mode the screens she uses are in Tamil. The bank notice, complaint field names, compensation text, rules panel and judge demo bar stay in English. The Tamil wording has not been reviewed by a second reader.
 - Keyword rules can miss scams (see above), and spoken number words are only partly covered. A "verified" sender name can be faked. Check every detail before you use it.
+- **What’s left?** shows only what she marks. The app cannot see a call, an email or a government form.
+- Plain-words explanations come from rules. They report what a message says, not whether it is true.
+- Many everyday Tamil number forms are understood, not all of them. None has been tested with real speech.
 - `##002#` is the standard GSM code to cancel call forwarding. It is not tested here on any operator, so the card also says to check phone settings or ask the mobile company.
 - Voice corrections change only the last digit of a spoken number, or an amount that did not come from an SMS. Other mistakes need **Reset** or a new sentence.
 - A payment kept as "another" has only the spoken amount until its SMS is added.
@@ -151,7 +163,7 @@ The rules were then widened, and those scam messages are now flagged. That does 
 ## Privacy
 
 - No keys, no account and no app server. nginx or your static host only serves the app files.
-- The case is stored in this browser's `localStorage`, as are the family-verified sender list, family code word, family phone number, screen language and speech language. **Reset** removes the case only.
+- The case is stored in this browser's `localStorage`, as are the family-verified sender list, family code word, family phone number, screen language, speech language and text size. The case includes the steps and evidence she has ticked. **Reset** removes the case only.
 - The family code word is stored as plain text so it can be shown again. Do not reuse a PIN or password as the code word.
 - OTPs, PINs, CVVs, passwords and card numbers are masked by pattern before the case is saved. Pattern masking can still miss a secret said in an unusual way. Never say or paste a secret.
 - A shared SMS is passed to the page after `#`, a part of the address that browsers do not send to servers, and is then removed from the address bar. This needs the installed app; without it, a share request reaches the web server, which discards it.

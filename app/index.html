@@ -39,9 +39,12 @@
       <svg class="ico mark-logo" aria-hidden="true"><use href="#i-mark"/></svg>
       <h1>GrandCheck <span>Golden Hour</span></h1>
     </div>
-    <div class="langswitch" role="group" aria-label="Screen language">
-      <button type="button" id="uiEn" data-ui-set="en" lang="en" aria-pressed="true">English</button>
-      <button type="button" id="uiTa" data-ui-set="ta" lang="ta" aria-pressed="false">தமிழ்</button>
+    <div class="tools">
+      <button type="button" id="textSize" class="textsize" aria-pressed="false" aria-label="Larger text">A+</button>
+      <div class="langswitch" role="group" aria-label="Screen language">
+        <button type="button" id="uiEn" data-ui-set="en" lang="en" aria-pressed="true">English</button>
+        <button type="button" id="uiTa" data-ui-set="ta" lang="ta" aria-pressed="false">தமிழ்</button>
+      </div>
     </div>
     <p class="never" role="note">
       <svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg>
@@ -79,6 +82,7 @@
 
   <div id="say" class="saybar" aria-live="polite" tabindex="0" hidden></div>
   <p id="voiceBadge" class="badge" hidden></p>
+  <p id="browserNote" class="badge" role="note" hidden></p>
 
   <main>
     <div class="flow">
@@ -95,6 +99,7 @@
             <li><svg class="ico" aria-hidden="true"><use href="#i-doc"/></svg><b data-ta="வங்கி அறிவிப்பு">Bank notice</b><span data-ta="எழுத்தில், நகலெடுக்க அல்லது மின்னஞ்சல் செய்ய">In writing, to copy or email</span></li>
             <li><svg class="ico" aria-hidden="true"><use href="#i-list"/></svg><b data-ta="புகார்">Complaint</b><span data-ta="அரசு தளத்தின் வரிசையில் விவரங்கள்">Fields in portal order</span></li>
           </ul>
+          <p id="voiceCheck" class="voicecheck" role="status" hidden></p>
         </div>
 
         <div id="onCall" class="card center" hidden>
@@ -139,7 +144,6 @@
             <h2 data-ta="GrandCheck புரிந்துகொண்டது">What GrandCheck understood</h2>
             <div id="firBox" class="alert" hidden></div>
             <dl id="facts"></dl>
-            <p id="understood"></p>
           </div>
 
           <div id="caseCards" class="cards"></div>
@@ -179,6 +183,16 @@
             </details>
             <button type="button" class="big wide" data-installed><span lang="ta" class="ui-ta">வாட்ஸ்அப்பில் வந்த பைலை இன்ஸ்டால் செய்தேன்</span><small class="ui-en">I installed a file from WhatsApp</small></button>
           </div>
+
+          <section class="card" id="progressCard" aria-labelledby="progressTitle" hidden>
+            <div class="progress-head">
+              <p id="progressRing" class="donut" aria-hidden="true"></p>
+              <div><h2 id="progressTitle" data-ta="என்ன பாக்கி?">What’s left?</h2><p id="progressCount" aria-live="polite"></p></div>
+            </div>
+            <ol id="progressList"></ol>
+            <button type="button" id="progressRead" class="big wide inline"><svg class="ico" aria-hidden="true"><use href="#i-speaker"/></svg> <span data-ta="என்ன பாக்கி என்று கேளுங்கள்">Read what’s left</span></button>
+            <p class="small" data-ta="மைக்கில் “அடுத்து என்ன?” என்றும் கேட்கலாம். நீங்கள் குறித்தால் மட்டுமே ஒரு வேலை முடிந்ததாகக் கணக்காகும்.">You can also ask “what’s next?” by voice. A step counts only when you mark it.</p>
+          </section>
 
           <div class="card step" id="kitCard" hidden>
             <h2><span class="stepno">3<i>.</i></span> <span class="htext" data-ta="உங்கள் உதவித் தொகுப்பு">Your action kit</span></h2>
@@ -277,6 +291,7 @@
       <h2>How GrandCheck decided</h2>
       <p id="score" class="score"></p>
       <p class="small">Plain code, no AI model. Every rule it applied:</p>
+      <button type="button" id="traceToggle" class="trace-toggle" aria-expanded="false" aria-controls="trace">Show or hide the rules</button>
       <ol id="trace"></ol>
     </aside>
   </main>

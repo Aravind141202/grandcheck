@@ -21,7 +21,7 @@ export function newCase() {
     utr: null, vpa: null, payee: null, acctLast: null, bank: null,
     when: null, timeKnown: false, timeSource: null, demo: false,
     suspectPhone: null, scam: null, contact: null,
-    ack: '', trace: [], lastSpokenField: null,
+    ack: '', done: {}, evidence: [], trace: [], lastSpokenField: null,
     voiceTurns: 0, typedTurns: 0, started: false,
   };
 }
@@ -134,7 +134,7 @@ export function parseMismatchAnswer(text) {
   const t = String(text || '').toLowerCase().replace(/़/g, '').trim();
   if (!t || t.split(/\s+/).length > 10) return null;
   if (/not sure|no idea|don'?t know|do not know|confus|can'?t remember|theriya|therila|தெரியல|தெரியவில்லை|தெரியாது|உறுதி(யா|யாக)? ?(இல்ல|தெரிய)|நாட் ஷ|ஞாபகம் இல்ல|पता नही|याद नही|pata nahi/.test(t)) return 'unsure';
-  if (/another|different|second one|second payment|separate|not (the )?same|same (illa|illai|alla)|\bvera\b|\bveru\b|innoru|innonnu|வேற|வேறு|இன்னொரு|இன்னொன்று|இன்னொண்ணு|அனதர்|இரண்டாவது|दूसर|अलग|doosra|dusra|alag/.test(t)) return 'another';
+  if (/another|different|second one|second payment|separate|not (the )?same|same (illa|illai|alla)|\bvera\b|\bveru\b|innoru|innonnu|வேற|வேறு|தனி (?:பணம்|பேமெண்ட்)|இன்னொரு|இன்னொன்று|இன்னொண்ணு|அனதர்|இரண்டாவது|दूसर|अलग|doosra|dusra|alag/.test(t)) return 'another';
   if (/\bsame\b|\bathe\b|\badhe\b|adhu ?(than|thaan|dhaan)|athu ?than|ore panam|அதே|அது ?தான்|ஒன்று ?தான்|ஒன்னு ?தான்|ஒரே|சேம்|वही|एक ही|\bwahi\b|ek hi/.test(t)) return 'same';
   return null;
 }

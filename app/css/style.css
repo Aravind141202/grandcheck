@@ -92,7 +92,6 @@ h1 span { color: var(--gold); font-weight: 600; }
 .langswitch button:hover { background: var(--ink-3); }
 .langswitch button[aria-pressed="true"] { background: #fff; color: var(--ink); font-weight: 800; }
 @media (min-width: 62rem) {
-  .langswitch { order: 3; }
   .never { margin-left: auto; }
 }
 
@@ -127,6 +126,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem; max-wi
 /* ---------- Start screen ---------- */
 .hero { position: relative; overflow: hidden; isolation: isolate; border: 0; color: var(--on-ink); padding: 1.1rem 1.15rem 1.25rem; background: radial-gradient(120% 90% at 50% 0%, #223a66 0%, var(--ink) 68%); }
 .hero::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 14rem; width: 52rem; height: 52rem; translate: -50% -50%; border-radius: 50%; background: repeating-radial-gradient(closest-side, transparent 0 3.4rem, rgba(255, 255, 255, .07) 3.4rem calc(3.4rem + 1px)); -webkit-mask: radial-gradient(closest-side, #000 25%, transparent 85%); mask: radial-gradient(closest-side, #000 25%, transparent 85%); }
+.voicecheck { margin: .9rem 0 0; font-size: .85rem; line-height: 1.5; opacity: .85; }
 .calm { margin: 0 0 1rem; font-size: clamp(1.75rem, 8.5vw, 2.6rem); font-weight: 800; }
 #startBtn { max-width: 32rem; margin: 0 auto; display: flex; min-height: 11.5rem; gap: .15rem; padding: 1.1rem; font-size: clamp(1.45rem, 7vw, 1.85rem); border: 2px solid #ff8c6d; border-radius: 26px; background: linear-gradient(#cc3310, #ae2709); box-shadow: 0 0 0 8px rgba(255, 110, 74, .16), 0 22px 40px -16px rgba(0, 0, 0, .65); }
 #startBtn:hover { background: var(--red-deep); }
@@ -415,6 +415,7 @@ dialog::backdrop { background: rgba(5, 11, 24, .82); }
   #factsCard dl { grid-template-columns: max-content minmax(0, 1.15fr) max-content minmax(0, 1fr); column-gap: 0; }
   #factsCard dt { padding: .2rem .75rem .1rem 0; font-size: .88rem; }
   #factsCard dd { padding: .15rem 0; font-size: 1.05rem; text-align: left; }
+  #factsCard dd.amount { font-size: 1.35rem; }
   #factsCard dt:nth-of-type(even) { padding-left: 1rem; }
   #factsCard dt:last-of-type { grid-column: 1; padding-left: 0; }
   #factsCard dd:last-of-type { grid-column: 2 / -1; }
@@ -524,6 +525,73 @@ dialog::backdrop { background: rgba(5, 11, 24, .82); }
   .mic.listening .orb::after { display: none; }
 }
 
+/* ---------- Larger text ---------- */
+html[data-text="large"] { font-size: 118%; }
+.textsize { min-width: 3rem; min-height: 3rem; padding: .2rem .5rem; border: 1px solid rgba(255, 255, 255, .28); border-radius: 14px; background: transparent; color: var(--on-ink); font-size: 1.05rem; font-weight: 800; }
+.textsize:hover { background: var(--ink-3); border-color: #fff; }
+.textsize[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: var(--ink); }
+.tools { display: flex; align-items: stretch; gap: .4rem; }
+@media (min-width: 62rem) { .tools { order: 3; } }
+@media (max-width: 40rem) { .tools .langswitch button { min-width: 3.6rem; } .textsize { min-width: 2.75rem; } }
+/* Large text on a small screen: a tall reply must not stay stuck over the buttons. */
+@media (max-width: 40rem) {
+  html[data-text="large"] .saybar { position: static; }
+  html[data-text="large"] .tabs button { font-size: .92rem; }
+}
+
+/* ---------- What is left? ---------- */
+#progressCard { border: 2px solid var(--ink); }
+.progress-head { display: flex; align-items: center; gap: .9rem; }
+.progress-head h2 { margin: 0; }
+.progress-head p { margin: .1rem 0 0; }
+.donut { display: grid; place-items: center; flex: none; width: 4.5rem; height: 4.5rem; font-weight: 800; font-variant-numeric: tabular-nums; border-radius: 50%; background: radial-gradient(closest-side, var(--surface) 0 72%, transparent 73% 99%, var(--surface) 100%), conic-gradient(var(--green) calc(var(--p, 0) * 1turn), #ded7c6 0); }
+.progress-head p.donut { margin: 0; }
+#progressCount { font-weight: 700; color: var(--muted); }
+#progressList { list-style: none; counter-reset: step; margin: .9rem 0 0; padding: 0; }
+#progressList li { counter-increment: step; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .5rem .75rem; padding: .6rem .7rem; border: 1.5px solid var(--line); border-radius: 14px; }
+#progressList li + li { margin-top: .45rem; }
+#progressList li::before { content: counter(step); display: grid; place-items: center; width: 2rem; height: 2rem; border: 2px solid var(--line-strong); border-radius: 50%; font-weight: 800; font-size: .95rem; }
+#progressList li.done { background: #eaf6ef; border-color: #a9d6bd; }
+#progressList li.done::before { content: "✓"; background: var(--green); border-color: var(--green); color: #fff; }
+#progressList li.next { background: var(--gold-soft); border-color: #d9a63a; }
+#progressList li.next::before { background: var(--ink); border-color: var(--ink); color: var(--gold); }
+#progressList .what { font-weight: 700; line-height: 1.45; overflow-wrap: break-word; min-width: 0; }
+#progressList .what :is(.ui-ta, .ui-en) { display: block; }
+#progressList .acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .45rem; }
+#progressList li.next .acts { grid-column: 2 / -1; justify-content: flex-start; }
+#progressList .acts:empty { display: none; }
+@media (max-width: 40rem) { #progressList li:not(.done) .acts { grid-column: 2 / -1; justify-content: flex-start; } }
+#progressList :is(button, .btn) { min-height: 2.9rem; padding: .35rem .8rem; font-size: .95rem; }
+#progressList li.next .btn { background: var(--ink); border-color: var(--ink); color: #fff; }
+#progressList .undo { background: transparent; border-color: transparent; color: var(--muted); font-weight: 650; text-decoration: underline; text-underline-offset: .2em; }
+#progressRead { width: 100%; margin-top: .8rem; }
+
+/* ---------- Verdict: headline, what to do, why ---------- */
+#verdict .headline { margin: 0 auto .35rem; font-size: clamp(1.8rem, 9vw, 2.6rem); font-weight: 850; line-height: 1.25; letter-spacing: -.02em; overflow-wrap: anywhere; }
+#verdict.info .headline { font-size: clamp(1.4rem, 6.5vw, 1.9rem); }
+#verdict .headline [lang="ta"] { line-height: 1.4; letter-spacing: 0; }
+#verdict .shout { font-size: 1.15rem; font-weight: 700; }
+.why { margin: 1rem auto 0; max-width: 36rem; padding: .75rem .9rem .85rem; border-radius: 14px; background: #fff; color: var(--ink); text-align: left; }
+.why h3 { margin: 0 0 .15rem; font-size: .95rem; color: var(--muted); }
+.why p { margin: 0; font-size: 1.05rem; font-weight: 650; line-height: 1.55; }
+.why :is(.ui-ta, .ui-en) { display: block; }
+
+/* ---------- Key facts: the amount first ---------- */
+dl > .amount { border-top: 0; }
+dt.amount { align-self: center; }
+dd.amount { font-size: 1.7rem; font-weight: 850; letter-spacing: -.02em; }
+dd.amount.missing { font-size: 1.1rem; }
+
+/* ---------- Elder Line: there, but quieter than the two main actions ---------- */
+.actions .elder { min-height: 3rem; flex-direction: row; padding-block: .35rem; border-style: dashed; background: transparent; font-size: .95rem; font-weight: 700; }
+.actions .elder .ico { width: 1.25rem; height: 1.25rem; }
+
+/* ---------- Rules panel: folded on small screens ---------- */
+.trace-toggle { width: 100%; min-height: 2.9rem; margin: 0 0 .25rem; background: transparent; border-color: #3a5084; color: var(--on-ink); font-size: .95rem; }
+.trace-toggle:hover { background: var(--ink-3); border-color: #fff; }
+@media (min-width: 75rem) { .trace-toggle { display: none; } }
+@media (max-width: 74.99rem) { .trace:not(.open) ol { display: none; } }
+
 /* ---------- Print: a clean complaint packet ---------- */
 #printArea { display: none; }
 @media print {
@@ -536,4 +604,14 @@ dialog::backdrop { background: rgba(5, 11, 24, .82); }
   tr { break-inside: avoid; }
   th, td { border: 1px solid #555; padding: 4px 6px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
   th { width: 32%; }
+}
+
+/* Tamil words are long: keep them whole on a phone. */
+#clock1 .time > span, #clock1 .time > small { display: block; }
+#clock1 .time > small { font-size: max(.55em, .8rem); letter-spacing: 0; white-space: nowrap; }
+#clock1 .time { padding: .4rem; }
+@media (max-width: 40rem) {
+  html[data-ui="ta"] .tabs button { grid-template-columns: minmax(0, 1fr); padding-inline: .25rem; }
+  html[data-ui="ta"] .tabs button > .ico { display: none; }
+  html[data-ui="ta"] .tabs button > span, html[data-ui="ta"] .tabs button > small { justify-self: center; text-align: center; }
 }

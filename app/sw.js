@@ -1,8 +1,8 @@
 // Service worker: makes the app installable, keeps it working with no network,
 // and receives a bank SMS shared from the phone without sending it to any server.
-const CACHE = 'grandcheck-v7';
+const CACHE = 'grandcheck-v9';
 const FILES = ['/', '/index.html', '/css/style.css', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png',
-  ...['app', 'parse', 'rules', 'clocks', 'kit', 'safety', 'demo', 'voice'].map(n => `/js/${n}.js`)];
+  ...['app', 'parse', 'rules', 'clocks', 'kit', 'safety', 'explain', 'progress', 'demo', 'voice'].map(n => `/js/${n}.js`)];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(

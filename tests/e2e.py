@@ -6,7 +6,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Error, sync_playwright
 
 URL = os.environ.get("APP_URL", "http://localhost:8080/")
 SHOTS = Path(sys.argv[1] if len(sys.argv) > 1 else "screenshots")
@@ -17,6 +17,18 @@ results = []
 def check(name, ok, detail=""):
     results.append(bool(ok))
     print(("PASS " if ok else "FAIL ") + name + (f"  [{detail}]" if detail and not ok else ""))
+
+
+def until(page, expression, tries=160):
+    # Polled from here: the app's security policy forbids evaluating strings inside the page.
+    for _ in range(tries):
+        try:
+            if page.evaluate(expression):
+                return
+        except Error:
+            pass  # the page was reloading; look again
+        page.wait_for_timeout(50)
+    raise AssertionError(f"timed out waiting for {expression}")
 
 
 with sync_playwright() as p:
@@ -113,13 +125,13 @@ with sync_playwright() as p:
 
         # Installed-app sharing: the service worker receives the POST and no server sees the text.
         page.evaluate("navigator.serviceWorker.ready.then(() => 1)")
-        page.wait_for_function("!!navigator.serviceWorker.controller", timeout=8000)
+        until(page, "!!navigator.serviceWorker.controller")
         check(f"{label}: service worker active", True)
         page.evaluate("""() => { const f = document.createElement('form'); f.method = 'post'; f.action = '/share';
             f.enctype = 'multipart/form-data'; const i = document.createElement('input'); i.name = 'text';
             i.value = 'Sent Rs.900.00 From HDFC Bank A/C *4521 To demo.fraud@upi On 29/11/26 Ref 432188900000';
             f.append(i); document.body.append(f); f.submit(); }""")
-        page.wait_for_function("document.querySelector('#facts')?.textContent.includes('432188900000')", timeout=8000)
+        until(page, "document.querySelector('#facts')?.textContent.includes('432188900000')")
         check(f"{label}: share to app fills the case", "900" in text("#facts"))
 
         # The amount question: tap and typed answers.
@@ -175,7 +187,7 @@ with sync_playwright() as p:
         page.click("#startBtn"); page.click("#onCallNo"); page.click("#useSms")
         check(f"{label}: Tamil toast", tamil(text("#toast")), text("#toast"))
         page.click('[data-demo="sms"]'); page.click('[data-demo="tamil"]')
-        parts = ".steps, .clock h3, #clock1Text, #clock2Text, #clock2Time, #factsCard h2, #facts dt, #mismatch, #smsCard h2, #smsCard label, #kitCard h2, #kitCard h3, #kitCard h4, #kitCard .btn, #kitCard button.big"
+        parts = ".steps, .clock h3, #clock1Text, #clock2Text, #clock2Time, #factsCard h2, #facts dt, #mismatch, #smsCard h2, #smsCard label, #kitCard h2, #kitCard h3, #kitCard h4, #kitCard .btn, #kitCard button.big, #progressCard h2, #progressCard p, #progressCard li, #progressRead"
         check(f"{label}: Tamil case screen", not left(parts), str(left(parts)))
         shot("11-tamil-case"); no_sideways_scroll("Tamil case")
         page.click('[data-answer="same"]'); page.click("#tabReal"); page.fill("#msgBox", "Share your OTP now"); page.click("#checkBtn")
@@ -191,6 +203,176 @@ with sync_playwright() as p:
         context.set_offline(False)
         check(f"{label}: no console errors", not problems, "; ".join(problems[:3]))
         context.close()
+
+    # The companion: what is left, plain-words messages, larger text.
+    for label, size in (("desktop", {"width": 1366, "height": 800}), ("phone", {"width": 375, "height": 760})):
+        context = browser.new_context(viewport=size)
+        page = context.new_page()
+        problems = []
+        page.on("console", lambda m: problems.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: problems.append(str(e)))
+        page.on("dialog", lambda d: d.accept())
+        page.goto(URL, wait_until="networkidle")
+        text = lambda s: page.locator(s).inner_text()
+        wide = lambda: page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        page.click('[data-demo="sms"]'); page.click('[data-demo="tamil"]'); page.click('[data-answer="same"]')
+        check(f"{label}: progress starts at none", text("#progressRing") == "0/5" and "call 1930" in text("#progressCount"), text("#progressCard"))
+        page.click('#progressList [data-step="called"]')
+        check(f"{label}: marking a step moves to the next", text("#progressRing") == "1/5" and "notice" in text("#say"), text("#say"))
+        page.click('#progressList [data-step="called"]')
+        check(f"{label}: a step can be undone", text("#progressRing") == "0/5")
+        page.click('#progressList [data-step="called"]')
+        page.click("#tellCard summary"); page.fill("#typeBox", "அடுத்து என்ன?"); before = page.evaluate("JSON.parse(localStorage.getItem('grandcheck.case')).storyParts.length"); page.click("#typeBtn")
+        check(f"{label}: asking what is left answers, and is not added to the story",
+              "1 of 5 steps done" in text("#say") and page.evaluate("JSON.parse(localStorage.getItem('grandcheck.case')).storyParts.length") == before, text("#say"))
+        page.locator("#evidence input").nth(0).check(); page.locator("#evidence input").nth(1).check()
+        page.reload(wait_until="networkidle")
+        check(f"{label}: progress and evidence survive a reload", text("#progressRing") == "1/5" and page.locator("#evidence input:checked").count() == 2)
+        check(f"{label}: a returning case shows what is left near the top",
+              page.evaluate("document.querySelector('.clocks').nextElementSibling.id") == "progressCard")
+        for box in (2, 3): page.locator("#evidence input").nth(box).check()
+        check(f"{label}: all evidence ticks finish that step", text("#progressRing") == "2/5")
+        href = page.get_attribute("#familyBtn", "href")
+        from urllib.parse import unquote
+        check(f"{label}: family message has Tamil and English", "FRAUD ALERT" in unquote(href) and "அடுத்தது" in unquote(href))
+        page.screenshot(path=str(SHOTS / f"{label}-13-progress.png"), full_page=True)
+
+        page.click('[data-demo="reset"]'); page.click("#tabReal")
+        page.fill("#msgBox", "Sent Rs.900.00 From HDFC Bank A/C *4521 To shop@upi On 29/11/26 at 10:42 Ref 432188900222"); page.click("#checkBtn")
+        check(f"{label}: bank message explained", "900 rupees left your HDFC Bank account" in text("#verdict") and "does not prove" in text("#verdict"), text("#verdict"))
+        page.screenshot(path=str(SHOTS / f"{label}-14-explained.png"), full_page=True)
+        page.click("#verdict button.danger")
+        check(f"{label}: unknown payment goes into the case with its SMS", page.locator("#caseScreen").is_visible() and "432188900222" in text("#facts"))
+        page.click("#tabReal"); page.fill("#msgBox", "This is CBI police. Digital arrest. Send money now."); page.click("#checkBtn")
+        check(f"{label}: risky message says why", "Why?" in text("#verdict") and "act like the police" in text("#verdict"), text("#verdict"))
+
+        page.click("#textSize")
+        big = page.evaluate("parseFloat(getComputedStyle(document.body).fontSize)")
+        check(f"{label}: larger text", big > 20 and page.get_attribute("#textSize", "aria-pressed") == "true", str(big))
+        for tab in ("#tabCheated", "#tabReal"):
+            page.click(tab); check(f"{label}: no sideways scroll with larger text ({tab})", wide() <= 0, f"{wide()}px")
+        page.click("#uiTa"); check(f"{label}: no sideways scroll with larger Tamil text", wide() <= 0, f"{wide()}px")
+        page.reload(wait_until="networkidle")
+        check(f"{label}: larger text survives a reload", page.get_attribute("#textSize", "aria-pressed") == "true")
+        page.click("#textSize"); page.click("#uiEn")
+        check(f"{label}: text back to normal", page.evaluate("parseFloat(getComputedStyle(document.body).fontSize)") < 20)
+        if label == "phone":
+            check("phone: rules are folded until asked", page.locator("#trace").is_hidden())
+            page.click("#traceToggle"); check("phone: rules open", page.get_attribute("#traceToggle", "aria-expanded") == "true")
+            switch, size_button = page.locator(".langswitch").bounding_box(), page.locator("#textSize").bounding_box()
+            check("phone: A+ sits beside the language switch", abs(switch["y"] - size_button["y"]) < 8, f"{switch} {size_button}")
+        check(f"{label}: no console errors on the new screens", not problems, "; ".join(problems[:3]))
+        context.close()
+
+    # Voice problems, played by a stand-in speech engine: real voices and microphones differ by device.
+    fake = """({ voices, mic, ui }) => {
+        window.__spoken = []; window.__speakMs = 20; window.__mic = mic;
+        const events = new EventTarget(); let list = [], speaking = null;
+        window.__loadVoices = langs => { list = langs.map(lang => ({ lang })); events.dispatchEvent(new Event('voiceschanged')); };
+        Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
+            getVoices: () => list,
+            speak: u => { speaking = u; window.__spoken.push({ text: u.text, lang: u.lang }); setTimeout(() => u.onend && u.onend(), window.__speakMs); },
+            cancel: () => { const u = speaking; speaking = null; u && u.onend && u.onend(); },
+            addEventListener: (...a) => events.addEventListener(...a), removeEventListener: (...a) => events.removeEventListener(...a) } });
+        window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+        class Recognition {
+            start() { if (window.__mic !== 'hang') setTimeout(() => { this.onerror({ error: window.__mic }); this.onend(); }, 20); }
+            stop() { this.onend(); }
+        }
+        for (const name of ['SpeechRecognition', 'webkitSpeechRecognition'])
+            Object.defineProperty(window, name, { configurable: true, value: mic === 'none' ? undefined : Recognition });
+        if (voices) window.__loadVoices(voices);
+        if (!sessionStorage.getItem('seeded')) { localStorage.setItem('grandcheck.ui', ui); sessionStorage.setItem('seeded', '1'); }
+    }"""
+
+    def voice_page(voices=("en-IN", "ta-IN"), mic="hang", ui="en"):
+        import json
+        context = browser.new_context(viewport={"width": 375, "height": 760})
+        arg = json.dumps({"voices": list(voices) if voices is not None else None, "mic": mic, "ui": ui})
+        context.add_init_script(f"({fake})({arg})")
+        page = context.new_page()
+        problems = []
+        page.on("console", lambda m: problems.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: problems.append(str(e)))
+        page.goto(URL, wait_until="load")
+        return context, page, problems
+
+
+    spoken = lambda page: page.evaluate("window.__spoken")
+    focused = lambda page: page.evaluate("document.activeElement.id || document.activeElement.dataset.answer || ''")
+    squash = lambda s: " ".join(s.split())
+
+    # What a real microphone hears has no English subtitle; nothing may appear in its place.
+    context, page, problems = voice_page()
+    stray = lambda: re.findall("(?<![A-Za-z])(?:null|undefined|NaN)(?![A-Za-z])", page.evaluate("document.body.innerText"))
+    page.click("#startBtn"); page.click("#onCallNo")
+    page.evaluate("document.querySelector('#typeBox').closest('details')?.setAttribute('open', '')")
+    page.fill("#typeBox", "I sent 48 thousand to a caller"); page.click("#typeBtn")
+    check("voice: her own words are shown with nothing stray", "48 thousand" in page.locator("#heard").inner_text() and not stray(), str(stray()) + page.locator("#heard").inner_text())
+    page.click("#tabReal"); page.fill("#msgBox", "See you at dinner tonight"); page.click("#checkBtn")
+    check("voice: a message with nothing to explain shows nothing stray", page.locator("#verdict").is_visible() and page.locator("#verdict .why").count() == 0 and not stray(), page.locator("#verdict").inner_text())
+    context.close()
+
+    context, page, problems = voice_page(voices=None, ui="ta")
+    page.click("#startBtn")
+    early = spoken(page)
+    page.evaluate("window.__loadVoices(['en-IN', 'ta-IN'])")
+    until(page, "window.__spoken.length > 0")
+    check("voice: first line waits for the voice list, then speaks Tamil", early == [] and spoken(page)[0]["lang"] == "ta-IN", str(spoken(page)[:1]))
+    check("voice: start screen reports the Tamil voice", page.get_attribute("#voiceCheck", "data-found") == "true")
+    page.click("#onCallNo"); page.wait_for_timeout(400)
+    page.evaluate("window.__spoken = []")
+    page.click('[data-demo="sms"]'); page.wait_for_timeout(500); page.evaluate("window.__spoken = []")
+    page.click('[data-demo="tamil"]'); page.wait_for_timeout(1000)
+    parts = spoken(page)
+    shown = page.locator("#say .ui-ta").inner_text()
+    check("voice: long reply spoken in short parts", len(parts) > 2 and all(len(p["text"]) <= 120 for p in parts), str([len(p["text"]) for p in parts]))
+    check("voice: every part spoken, in order", squash(" ".join(p["text"] for p in parts)) == squash(shown), str(parts)[:300])
+    page.evaluate("window.__spoken = []; window.__speakMs = 800")
+    page.click('[data-answer="unsure"]'); until(page, "window.__spoken.length === 1")
+    page.click("#micBtn"); page.wait_for_timeout(2000)
+    check("voice: tapping the mic stops the rest of the reply", len(spoken(page)) == 1, str(spoken(page)))
+    check("voice: no console errors", not problems, "; ".join(problems[:3]))
+    context.close()
+
+    context, page, problems = voice_page(voices=("en-IN",), ui="ta")
+    page.wait_for_selector("#voiceCheck[data-found='false']", timeout=5000)
+    page.locator("#startScreen").screenshot(path=str(SHOTS / "voice-1-no-tamil.png"))
+    page.click("#startBtn"); until(page, "window.__spoken.length > 0")
+    check("voice: no Tamil voice speaks English and says so", spoken(page)[0]["lang"] == "en-IN" and page.locator("#voiceBadge").is_visible())
+    context.close()
+
+    context, page, problems = voice_page(mic="none")
+    check("voice: unsupported browser is told at the start", page.locator("#browserNote").is_visible() and "does not work in this browser" in page.locator("#browserNote").inner_text())
+    page.screenshot(path=str(SHOTS / "voice-2-unsupported.png"))
+    page.click("#startBtn"); page.click("#onCallNo"); page.click("#micBtn")
+    check("voice: unsupported mic opens the typing box", focused(page) == "typeBox" and "Type here" in page.locator("#say").inner_text(), focused(page))
+    check("voice: browser note stays after a reply", page.locator("#browserNote").is_visible())
+    page.fill("#typeBox", "I sent 500 rupees"); page.click("#typeBtn")
+    check("voice: typing still works", "500" in page.locator("#facts").inner_text())
+    page.click("#tabReal"); page.click("#msgMic")
+    check("voice: unsupported mic on tab 2 goes to the message box", focused(page) == "msgBox", focused(page))
+    check("voice: no console errors without speech input", not problems, "; ".join(problems[:3]))
+    context.close()
+
+    context, page, problems = voice_page(mic="not-allowed")
+    check("voice: no browser note when voice is supported", page.locator("#browserNote").is_hidden())
+    page.click('[data-demo="sms"]'); page.click("#ackMic")
+    page.wait_for_selector("#say:has-text('permission is off')", timeout=3000)
+    check("voice: blocked mic goes to the acknowledgement box", focused(page) == "ackBox", focused(page))
+    page.click('[data-demo="tamil"]'); page.click("#answerMic"); page.wait_for_timeout(200)
+    check("voice: blocked mic on the amount question points to the buttons", focused(page) == "same" and "answer buttons" in page.locator("#say").inner_text(), focused(page))
+    page.click("#micBtn"); page.wait_for_timeout(200)
+    check("voice: blocked mic opens the typing box", focused(page) == "typeBox" and page.locator("#micBtn.listening").count() == 0, focused(page))
+    page.screenshot(path=str(SHOTS / "voice-3-blocked.png"))
+    context.set_offline(True)
+    page.wait_for_selector("#browserNote:not([hidden])", timeout=3000)
+    page.click("#micBtn"); page.wait_for_timeout(200)
+    check("voice: offline is explained and typing offered", "No internet" in page.locator("#browserNote").inner_text() and "No internet" in page.locator("#say").inner_text() and focused(page) == "typeBox")
+    context.set_offline(False)
+    page.wait_for_selector("#browserNote", state="hidden", timeout=3000)
+    check("voice: offline note clears when back online", page.locator("#browserNote").is_hidden())
+    context.close()
     browser.close()
 
 print(f"\n{sum(results)}/{len(results)} checks passed. Screenshots in {SHOTS.resolve()}")

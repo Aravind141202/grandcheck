@@ -2,19 +2,21 @@
 // Text from SMS, links or speech is only ever shown with textContent, never as HTML.
 import { maskSecrets, wordsToDigits, parseCorrection, chunkDigits, parseBankSms } from './parse.js';
 import {
-  newCase, log, applySms, addPayment, applyStory, applyCorrection, missingFields, understood,
+  newCase, log, applySms, addPayment, applyStory, applyCorrection, missingFields,
   goldenHour, buildPacket, readyFields, payments, totalAmount, earliestPayment, checkMessage,
   parseMismatchAnswer, answerMismatch, amountPending, amountUnconfirmed,
 } from './rules.js';
 import { safetyFlags, ADVICE } from './safety.js';
 import { bankDeadline, firAlert, compensation } from './clocks.js';
 import { inr, copilotCards, bankNotice, mailtoLink, familyMessage, whatsappLink, EVIDENCE, EVIDENCE_TA, SECOND_SCAM } from './kit.js';
+import { explainMessage } from './explain.js';
+import { progress, whatsLeft, asksWhatsLeft } from './progress.js';
 import { demoSms, demoSecondSms, VOICE, FAKE_MESSAGE } from './demo.js';
-import { listen, stopListening, speak, canListen, hasVoiceFor } from './voice.js';
+import { listen, stopListening, speak, stopSpeaking, canListen, canSpeak, voiceReady, onVoicesChanged, micProblem } from './voice.js';
 
 const $ = s => document.querySelector(s);
 const CASE_KEY = 'grandcheck.case', TRUST_KEY = 'grandcheck.trusted', LANG_KEY = 'grandcheck.lang', UI_KEY = 'grandcheck.ui';
-const WORD_KEY = 'grandcheck.codeword', PHONE_KEY = 'grandcheck.familyphone';
+const WORD_KEY = 'grandcheck.codeword', PHONE_KEY = 'grandcheck.familyphone', SIZE_KEY = 'grandcheck.text';
 
 function el(tag, props = {}, ...kids) {
   const node = document.createElement(tag);
@@ -48,7 +50,6 @@ function loadCase() {
   } catch { return newCase(); }
 }
 let c = loadCase();
-const evidenceDone = new Set();
 
 // ---------- Speaking ----------
 // Replies follow the screen language. Tamil needs a Tamil voice in this browser; otherwise the English
@@ -58,11 +59,15 @@ async function say(line) {
   bar.hidden = false;
   bar.replaceChildren(...bi(line.ta, line.en));
   const wantTa = tamilScreen();
-  const ta = wantTa && hasVoiceFor('ta-IN');
   const badge = $('#voiceBadge');
-  badge.hidden = !(wantTa && !ta);
-  badge.replaceChildren(...bi('இந்தக் கருவியில் தமிழ்க் குரல் இல்லை. திரையில் உள்ளதைப் படியுங்கள்.', 'Tamil voice is not installed, so replies are spoken in English.'));
-  await speak(ta ? line.ta : line.en, ta ? 'ta-IN' : 'en-IN');
+  badge.hidden = true;
+  // Which voice to use is decided only once the browser's voice list has loaded.
+  await speak(wantTa ? 'ta-IN' : 'en-IN', found => {
+    const ta = wantTa && found;
+    badge.hidden = !(wantTa && !ta);
+    badge.replaceChildren(...bi('இந்தக் கருவியில் தமிழ்க் குரல் இல்லை. திரையில் உள்ளதைப் படியுங்கள்.', 'Tamil voice is not installed, so replies are spoken in English.'));
+    return { text: ta ? line.ta : line.en, lang: ta ? 'ta-IN' : 'en-IN' };
+  });
 }
 
 function toast(...parts) {
@@ -83,18 +88,16 @@ async function copy(text) {
   toast(T('நகலெடுக்கப்பட்டது ✓', 'Copied ✓'));
 }
 
-async function hear(onInterim) {
-  if (!canListen) { toast(T('குரலுக்கு Chrome அல்லது Edge தேவை. தட்டச்சு செய்யலாம்.', 'Voice needs Chrome or Edge. You can type instead.')); return ''; }
+// When the microphone cannot be used, `typeInstead` moves her to another way in and says which.
+async function hear(onInterim, typeInstead) {
+  const failed = code => { say(join(micProblem(code), typeInstead())); return ''; };
+  if (!canListen) return failed('no_speech_recognition');
+  if (navigator.onLine === false) return failed('network');
   try {
     const text = await listen({ lang: $('#lang').value, onInterim: t => onInterim(maskSecrets(t)) });
     if (!text) await say({ ta: 'தயவுசெய்து மீண்டும் ஒருமுறை சொல்லுங்கள்.', en: 'Please say that again.' });
     return text;
-  } catch (err) {
-    const why = err.message === 'not-allowed' ? T('மைக் அனுமதி அணைக்கப்பட்டுள்ளது.', 'Microphone permission is off.')
-      : err.message === 'network' ? T('குரலுக்கு இணையம் தேவை.', 'Voice needs internet.') : T('மைக் வேலை செய்யவில்லை.', 'The microphone did not work.');
-    toast(`${why} ${T('தட்டச்சு செய்யலாம்.', 'You can type instead.')}`);
-    return '';
-  }
+  } catch (err) { return failed(err.message); }
 }
 
 // ---------- Conversation ----------
@@ -170,11 +173,14 @@ function handleUtterance(raw, source, subtitle = '', sample = false) {
   openCase();
   if (!sample) c.demo = false;
   if (source === 'typed') c.typedTurns++; else c.voiceTurns++;
+  const question = asksWhatsLeft(text);
   $('#heard').lang = '';
+  // replaceChildren would print an absent subtitle as the word "null", so it is left out instead.
   $('#heard').replaceChildren(
     el('span', { text: `“${text}”`, lang: langOf(text) }),
-    subtitle ? el('small', { text: `English: ${subtitle}` }) : null,
+    ...(subtitle ? [el('small', { text: `English: ${subtitle}` })] : []),
   );
+  if (question) { render(); answerWhatsLeft(); return; }
   const fix = parseCorrection(text);
   // While the amount question is open, a short "same / another / not sure" answers it.
   const answer = amountUnconfirmed(c) && fix?.kind !== 'last_digit' ? parseMismatchAnswer(text) : null;
@@ -247,7 +253,9 @@ function renderClocks() {
   one.style.setProperty('--p', g.known ? Math.min(g.mins / 60, 1).toFixed(3) : '0'); // the golden-hour ring
   if (!g.known) { t1.textContent = '--'; x1.textContent = T('SMS-ஐச் சேர்க்கவும் அல்லது நேரத்தைச் சொல்லவும். காத்திருக்காமல் 1930-க்கு அழையுங்கள்.', 'Add the SMS or say the time. Call 1930 without waiting.'); one.className = 'clock'; }
   else {
-    t1.textContent = g.mins < 180 ? `${g.mins} ${T('நிமிடம்', 'min')}` : g.mins < 2880 ? `${Math.floor(g.mins / 60)} ${T('மணி', 'hours')}` : `${Math.floor(g.mins / 1440)} ${T('நாள்', 'days')}`;
+    const [count, unit] = g.mins < 180 ? [g.mins, T('நிமிடம்', 'min')] : g.mins < 2880 ? [Math.floor(g.mins / 60), T('மணி', 'hours')] : [Math.floor(g.mins / 1440), T('நாள்', 'days')];
+    // The unit sits on its own smaller line, so a long Tamil word is never cut inside the ring.
+    t1.replaceChildren(el('span', { text: String(count) }), ' ', el('small', { text: unit }));
     x1.textContent = g.inside ? T('பணம் போனதிலிருந்து. இப்போதே 1930-க்கு அழையுங்கள்.', 'since the payment. Call 1930 now.') : T('பணம் போனதிலிருந்து. இன்றே 1930-க்கு அழையுங்கள்: பணத்தைக் கண்டறிய இன்னும் வாய்ப்பு உள்ளது.', 'since the payment. Still call 1930 today: money can still be traced.');
     one.className = `clock ${g.inside ? 'hot' : 'late'}`;
   }
@@ -260,17 +268,16 @@ function renderFacts() {
   const has = c.storyParts.length || c.sms;
   $('#factsCard').hidden = !has;
   if (!has) return;
-  $('#understood').textContent = understood(c) || 'Nothing yet.';
-  $('#understood').hidden = tamilScreen(); // an English summary; the list above says the same
   const count = payments(c).length;
   const rows = [
     [T('தொகை', 'Amount'), count ? `${inr(totalAmount(c))}${count > 1 ? T(` (${count} பணம்)`, ` in ${count} payments`) : ''}${amountUnconfirmed(c) ? T(' · உறுதி இல்லை', ' · not confirmed') : ''}` : ''],
     ['UTR', payments(c).map(p => p.utr).filter(Boolean).join(', ') || c.utr || ''],
     [T('வங்கி', 'Bank'), c.bank?.name || ''], [T('மோசடியாளர் எண்', 'Scammer phone'), c.suspectPhone || ''],
-    [T('நேரம்', 'Time'), earliestPayment(c, true) ? new Date(earliestPayment(c, true).when).toLocaleString('en-IN') : ''],
+    [T('நேரம்', 'Time'), earliestPayment(c, true) ? new Date(earliestPayment(c, true).when).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ''],
     [T('மோசடி வகை', 'Scam type'), c.scam ? T(c.scam.ta, c.scam.label) : ''], // longest value, so it comes last
   ];
-  $('#facts').replaceChildren(...rows.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v || T('இன்னும் தேவை', 'still needed'), class: v ? '' : 'missing' })]));
+  $('#facts').replaceChildren(...rows.flatMap(([k, v], i) => [el('dt', { text: k, class: i ? '' : 'amount' }),
+    el('dd', { text: v || T('இன்னும் தேவை', 'still needed'), class: [i ? '' : 'amount', v ? '' : 'missing'].join(' ').trim() })]));
 }
 
 // The open question: first the amount, if she said a different one; otherwise what is still missing.
@@ -345,13 +352,62 @@ function renderSteps() {
 }
 
 function renderEvidence() {
-  const count = $('#evidenceCount');
-  count.textContent = T(`${EVIDENCE.length}-ல் ${evidenceDone.size} வைத்துள்ளீர்கள்`, `${evidenceDone.size} of ${EVIDENCE.length} kept`);
-  count.style.setProperty('--p', String(evidenceDone.size / EVIDENCE.length));
+  document.querySelectorAll('#evidence input').forEach((box, i) => { box.checked = c.evidence.includes(i); });
+  const count = $('#evidenceCount'), kept = c.evidence.length;
+  count.textContent = T(`${EVIDENCE.length}-ல் ${kept} வைத்துள்ளீர்கள்`, `${kept} of ${EVIDENCE.length} kept`);
+  count.style.setProperty('--p', String(kept / EVIDENCE.length));
+}
+
+// ---------- What is left? ----------
+// Where each step is done. She marks it herself: the app cannot see a call or a government form.
+function stepAction(id) {
+  const link = (href, ta, en) => el('a', { class: 'btn', href, ...(href.startsWith('tel:') ? {} : { target: '_blank', rel: 'noopener noreferrer' }), text: T(ta, en) });
+  const show = (target, ta, en) => el('button', { type: 'button', text: T(ta, en), onclick: () => $(target).scrollIntoView({ block: 'center' }) });
+  if (id === 'called') return link('tel:1930', '1930-க்கு அழை', 'Call 1930');
+  if (id === 'notice') return show('#notice', 'அறிவிப்பைக் காட்டு', 'Show the notice');
+  if (id === 'filed') return link('https://cybercrime.gov.in', 'தளத்தைத் திற', 'Open the portal');
+  if (id === 'evidence') return show('#evidence', 'பட்டியலைக் காட்டு', 'Show the list');
+  return link(whatsappLink(familyMessage(c)), 'WhatsApp-ல் அனுப்பு', 'Send on WhatsApp');
+}
+function markStep(id) {
+  const now = !c.done[id];
+  if (now) c.done[id] = new Date().toISOString(); else delete c.done[id];
+  const step = progress(c, EVIDENCE.length).items.find(s => s.id === id);
+  log(c, now ? 'She marked a step done' : 'She reopened a step', now ? 'pass' : 'warn', step.en);
+  render();
+  document.querySelector(`[data-step="${id}"]`)?.focus({ preventScroll: true });
+  if (now) say(whatsLeft(c, EVIDENCE.length));
+}
+function renderProgress() {
+  const card = $('#progressCard');
+  card.hidden = $('#kitCard').hidden;
+  if (card.hidden) return;
+  const { items, count, next } = progress(c, EVIDENCE.length);
+  card.style.setProperty('--p', String(count / items.length));
+  $('#progressRing').textContent = `${count}/${items.length}`;
+  $('#progressCount').textContent = next ? T(`அடுத்தது: ${next.doTa}`, `Next: ${next.doEn}`) : T('எல்லா வேலைகளும் குறிக்கப்பட்டன ✓', 'All steps marked done ✓');
+  $('#progressList').replaceChildren(...items.map(s => {
+    const isNext = s.id === next?.id;
+    // Evidence is done by its ticks, and a saved acknowledgement number shows she called.
+    const fixed = s.id === 'evidence' || (s.id === 'called' && !!c.ack);
+    return el('li', { class: [s.done ? 'done' : '', isNext ? 'next' : ''].join(' ').trim() },
+      el('span', { class: 'what' }, ...bi(s.ta, s.en)),
+      el('span', { class: 'acts' },
+        isNext ? stepAction(s.id) : null,
+        fixed ? null : el('button', { type: 'button', class: s.done ? 'undo' : 'mark', 'data-step': s.id,
+          'aria-label': `${s.done ? T('மாற்று', 'Undo') : T('முடித்தேன்', 'I did this')}: ${T(s.ta, s.en)}`,
+          text: s.done ? T('மாற்று', 'Undo') : T('முடித்தேன்', 'I did this'), onclick: () => markStep(s.id) })),
+      s.done ? el('span', { class: 'sr', text: T('முடிந்தது', 'Done') }) : null);
+  }));
+}
+function answerWhatsLeft() {
+  if ($('#progressCard').hidden) { say(nextPrompt()); return; }
+  $('#progressCard').scrollIntoView({ block: 'nearest' });
+  say(whatsLeft(c, EVIDENCE.length));
 }
 
 function render() {
-  renderClocks(); renderFacts(); renderQuestions(); renderKit(); renderTrace(); renderSteps(); renderEvidence();
+  renderClocks(); renderFacts(); renderQuestions(); renderKit(); renderProgress(); renderTrace(); renderSteps(); renderEvidence();
   showCards('#caseCards', caseAdvice());
   store.set(CASE_KEY, JSON.stringify(c));
 }
@@ -366,7 +422,7 @@ function buildPrint() {
     el('p', { text: d ? `Tell the bank in writing by ${d.label}. ${d.rule}.` : 'Tell the bank in writing today.' }),
     el('p', { text: SECOND_SCAM.en }),
     el('h2', { text: 'Evidence' }),
-    el('ul', {}, ...EVIDENCE.map(e => el('li', { text: `${evidenceDone.has(e) ? '☑' : '☐'} ${e}` }))),
+    el('ul', {}, ...EVIDENCE.map((e, i) => el('li', { text: `${c.evidence.includes(i) ? '☑' : '☐'} ${e}` }))),
     el('p', { text: 'RBI Ombudsman (after 30 days without a satisfactory reply): cms.rbi.org.in' }),
   );
 }
@@ -400,12 +456,13 @@ function readCard() { const l = cards[at].say; say(l); }
 // ---------- Tab 2 ----------
 const trusted = () => $('#trustBox').value.split('\n').map(s => s.trim()).filter(Boolean);
 const VERDICTS = {
-  HIGH_RISK: { cls: 'alert', ta: 'ஆபத்து! பணம் அனுப்பாதீர்கள். லிங்க்கைத் தொடாதீர்கள். OTP, PIN எதையும் சொல்லாதீர்கள்.', en: 'High risk. Do not pay, do not tap any link, do not share any code.' },
-  WARNING: { cls: 'warn', ta: 'எச்சரிக்கை அறிகுறிகள் உள்ளன. எதுவும் செய்வதற்கு முன் குடும்பத்தினரிடம் கேளுங்கள்.', en: 'Warning signs. Ask family before you act.' },
+  HIGH_RISK: { cls: 'alert', head: { ta: 'ஆபத்து!', en: 'High risk' }, ta: 'பணம் அனுப்பாதீர்கள். லிங்க்கைத் தொடாதீர்கள். OTP, PIN எதையும் சொல்லாதீர்கள்.', en: 'Do not pay, do not tap any link, do not share any code.' },
+  WARNING: { cls: 'warn', head: { ta: 'எச்சரிக்கை', en: 'Warning signs' }, ta: 'எதுவும் செய்வதற்கு முன் குடும்பத்தினரிடம் கேளுங்கள்.', en: 'Ask family before you act.' },
   // The rules know only some tricks, so this is never worded as "safe".
-  NO_SIGNS: { cls: 'info', ta: 'எனக்குத் தெரிந்த மோசடி அறிகுறி எதுவும் இல்லை. அதனால் இது பாதுகாப்பானது என்று அர்த்தமில்லை. OTP, PIN சொல்லாதீர்கள். பணம் கேட்டால் முதலில் குடும்பத்தினரிடம் கேளுங்கள்.', en: 'No scam signs found, but that does not prove it is safe. Never share a code. If money is asked for, ask family first.' },
-  VERIFIED: { cls: 'info', ta: 'அனுப்புநர் உங்கள் குடும்பப் பட்டியலில் உள்ளார். பெயரைப் போலியாகக் காட்ட முடியும். OTP யாரிடமும் சொல்லாதீர்கள்.', en: 'The sender is on your family list. Names can be faked, so never share a code.' },
+  NO_SIGNS: { cls: 'info', head: { ta: 'மோசடி அறிகுறி எதுவும் தெரியவில்லை', en: 'No scam signs found' }, ta: 'ஆனாலும் இது பாதுகாப்பானது என்று அர்த்தமில்லை. OTP, PIN சொல்லாதீர்கள். பணம் கேட்டால் முதலில் குடும்பத்தினரிடம் கேளுங்கள்.', en: 'That does not prove it is safe. Never share a code. If money is asked for, ask family first.' },
+  VERIFIED: { cls: 'info', head: { ta: 'அனுப்புநர் குடும்பப் பட்டியலில் உள்ளார்', en: 'Sender is on your family list' }, ta: 'பெயரைப் போலியாகக் காட்ட முடியும். OTP யாரிடமும் சொல்லாதீர்கள்.', en: 'Names can be faked, so never share a code.' },
 };
+const verdictLine = V => ({ ta: `${V.head.ta}. ${V.ta}`.replace('!.', '!'), en: `${V.head.en}. ${V.en}` });
 let checked = null; // the last message check, so it can be redrawn when the screen language changes
 let installedAsked = false;
 function checkCards(r) {
@@ -414,17 +471,23 @@ function checkCards(r) {
 }
 function drawVerdict() {
   if (!checked) { showCards('#realCards', installedAsked ? ['installed'] : []); return; }
-  const { r, text, sender } = checked;
+  const { r, text, sender, why } = checked;
   const V = VERDICTS[r.verdict];
   const ask = whatsappLink(`Please check this message before I act. From: ${sender || 'unknown'}. "${text}"`);
   $('#verdict').hidden = false;
   $('#verdict').className = V.cls;
   $('#verdict').replaceChildren(
+    el('p', { class: 'headline' }, ...bi(V.head.ta, V.head.en)),
     el('p', { class: 'shout' }, ...bi(V.ta, V.en)),
+    ...(why ? [el('div', { class: 'why' },
+      el('h3', {}, ...(why.kind === 'trick' ? bi('ஏன்?', 'Why?') : bi('இந்தச் செய்தி என்ன சொல்கிறது?', 'What this message says'))),
+      el('p', {}, ...bi(why.ta, why.en)))] : []),
     el('div', { class: 'row' },
+      // An ordinary debit message she did not expect goes straight into the case, SMS and all.
+      why?.kind === 'debit' ? el('button', { type: 'button', class: 'big danger', text: T('இந்தப் பணம் நான் அனுப்பவில்லை →', 'I did not make this payment →'), onclick: () => { offerSms(text); goToCall(); } }) : null,
       el('a', { class: 'btn big', href: ask, target: '_blank', rel: 'noopener noreferrer', text: T('குடும்பத்தினரிடம் கேள்', 'Ask family') }),
       r.verdict === 'HIGH_RISK' ? el('a', { class: 'btn big', href: 'https://sancharsaathi.gov.in/sfc', target: '_blank', rel: 'noopener noreferrer', text: T('Chakshu-வில் புகார் செய்', 'Report on Chakshu') }) : null,
-      el('button', { type: 'button', class: 'big danger', text: T('ஏற்கனவே பணம் அனுப்பிவிட்டேன் →', 'I already paid → Golden Hour'), onclick: () => { openCase(); render(); say(nextPrompt()); goToCall(); } })),
+      why?.kind === 'debit' ? null : el('button', { type: 'button', class: 'big danger', text: T('ஏற்கனவே பணம் அனுப்பிவிட்டேன் →', 'I already paid → Golden Hour'), onclick: () => { openCase(); render(); say(nextPrompt()); goToCall(); } })),
   );
   showCards('#realCards', checkCards(r));
 }
@@ -432,12 +495,16 @@ function runCheck() {
   const text = maskSecrets($('#msgBox').value);
   if (!text.trim()) { toast(T('முதலில் செய்தியை ஒட்டுங்கள் அல்லது பேசுங்கள்.', 'Paste or speak the message first.')); return; }
   const sender = $('#senderBox').value;
-  checked = { r: checkMessage(text, sender, trusted()), text, sender };
+  const result = checkMessage(text, sender, trusted());
+  checked = { r: result, text, sender, why: explainMessage(text, sender, result) };
   installedAsked = false;
   drawVerdict();
   renderTrace(checked.r.trace);
   showScore(`Message check: ${checked.r.trace.filter(t => t.status === 'fail').length} of ${checked.r.trace.length} warning signs`);
-  say(join(VERDICTS[checked.r.verdict], ...adviceLines(checkCards(checked.r))));
+  // One thing at a time: an advice card says what to do; otherwise she hears why. A bank message is
+  // explained before the verdict.
+  const line = verdictLine(VERDICTS[checked.r.verdict]), cardsNow = adviceLines(checkCards(checked.r)), { why } = checked;
+  say(join(...(cardsNow.length || !why ? [line, ...cardsNow] : why.kind === 'trick' ? [line, why] : [why, line])));
   $('#verdict').scrollIntoView({ block: 'nearest' });
 }
 // "I installed a file from WhatsApp", from either tab.
@@ -446,6 +513,43 @@ function showInstalled(inCase) {
   else { installedAsked = true; drawVerdict(); }
   document.querySelector(`${inCase ? '#caseCards' : '#realCards'} [data-card="installed"]`)?.scrollIntoView({ block: 'nearest' });
   say(ADVICE.installed);
+}
+
+// Where each microphone button sends her when voice cannot be used.
+function typeInstead(button) {
+  if (button.id === 'answerMic') {
+    $('[data-answer]').focus({ preventScroll: true });
+    $('#mismatch').scrollIntoView({ block: 'center' });
+    return { ta: 'பதில் பொத்தான்களில் ஒன்றைத் தொடுங்கள்.', en: 'Tap one of the answer buttons.' };
+  }
+  const box = $(button.id === 'msgMic' ? '#msgBox' : button.id === 'ackMic' ? '#ackBox' : '#typeBox');
+  const closed = box.closest('details');
+  if (closed) closed.open = true;
+  box.focus({ preventScroll: true });
+  box.scrollIntoView({ block: 'center' });
+  return { ta: 'இங்கே தட்டச்சு செய்யுங்கள்.', en: 'Type here instead.' };
+}
+
+// ---------- Voice and browser notes ----------
+// Said on screen from the start, so a microphone or Tamil voice that is missing is not a surprise.
+const SAFARI = /^((?!chrome|chromium|android|edg).)*safari/i.test(navigator.userAgent);
+function browserNote() {
+  const note = !canListen ? { ta: 'இந்த உலாவியில் குரல் வேலை செய்யாது. Android அல்லது கணினியில் Chrome, அல்லது Edge பயன்படுத்துங்கள். தட்டச்சு செய்யலாம்; மற்ற அனைத்தும் வேலை செய்யும்.', en: 'Voice does not work in this browser. Use Chrome on Android or a computer, or Edge. You can type instead; everything else works.' }
+    : navigator.onLine === false ? { ta: 'இணையம் இல்லை. குரலுக்கு இணையம் தேவை. தட்டச்சு செய்யலாம்.', en: 'No internet. Voice needs internet. You can type instead.' }
+    : SAFARI ? { ta: 'குரல் Chrome அல்லது Edge-ல் சிறப்பாக வேலை செய்யும். இங்கே மைக் வேலை செய்யாவிட்டால் தட்டச்சு செய்யுங்கள்.', en: 'Voice works best in Chrome or Edge. If the mic does not work here, type instead.' }
+    : null;
+  $('#browserNote').hidden = !note;
+  if (note) $('#browserNote').replaceChildren(...bi(note.ta, note.en));
+}
+async function checkTamilVoice() {
+  const found = await voiceReady('ta-IN');
+  const note = !canSpeak ? { ta: 'இந்த உலாவியால் சத்தமாகப் படிக்க முடியாது. திரையில் உள்ளதைப் படியுங்கள்.', en: 'This browser cannot read aloud. Read the text on the screen.' }
+    : found ? { ta: 'இந்தக் கருவியில் தமிழ்க் குரல் உள்ளது ✓', en: 'Tamil voice found on this device ✓' }
+    : { ta: 'இந்தக் கருவியில் தமிழ்க் குரல் இல்லை. தமிழைத் திரையில் படியுங்கள்; பதில்கள் ஆங்கிலத்தில் ஒலிக்கும்.', en: 'No Tamil voice on this device. Tamil shows as text; replies are spoken in English.' };
+  const line = $('#voiceCheck');
+  line.hidden = false;
+  line.dataset.found = String(found);
+  line.replaceChildren(...bi(note.ta, note.en));
 }
 
 // ---------- Judge demo bar ----------
@@ -482,13 +586,12 @@ const DEMO = {
 };
 
 function resetCase() {
-  stopListening();
-  c = newCase(); evidenceDone.clear(); store.del(CASE_KEY); checked = null; installedAsked = false;
+  stopListening(); stopSpeaking();
+  c = newCase(); store.del(CASE_KEY); checked = null; installedAsked = false;
   if ($('#choice').open) $('#choice').close();
   for (const id of ['#smsBox', '#typeBox', '#msgBox', '#senderBox']) $(id).value = '';
   for (const id of ['#caseScreen', '#onCall', '#hangUp', '#say', '#demoEcho', '#verdict']) $(id).hidden = true;
   $('#heard').replaceChildren(); $('#realCards').replaceChildren(); $('#startScreen').hidden = false;
-  document.querySelectorAll('#evidence input').forEach(i => { i.checked = false; });
   showTab('cheated'); render(); store.del(CASE_KEY);
 }
 
@@ -497,14 +600,14 @@ function on(id, fn) { $(id).addEventListener('click', fn); }
 
 async function micInto(button, handle, show = t => { $('#heard').textContent = t; $('#heard').lang = langOf(t); }) {
   if (button.classList.contains('listening')) { stopListening(); return; }
-  speechSynthesis?.cancel();
+  stopSpeaking();
   button.classList.add('listening');
   const label = button.querySelector('small') || button;
   const main = label !== button && button.querySelector('span[lang="ta"]');
   const old = label.textContent, oldMain = main && main.textContent;
   label.textContent = main ? 'Listening… tap again to stop' : T('கேட்கிறேன்… நிறுத்த மீண்டும் தொடுங்கள்', 'Listening… tap again to stop');
   if (main) main.textContent = 'கேட்கிறேன்… நிறுத்த மீண்டும் தொடுங்கள்';
-  const text = await hear(show);
+  const text = await hear(show, () => typeInstead(button));
   button.classList.remove('listening'); label.textContent = old;
   if (main) main.textContent = oldMain;
   if (text) handle(text);
@@ -565,9 +668,9 @@ document.querySelectorAll('[data-demo]').forEach(b => {
   });
 });
 
-$('#evidence').append(...EVIDENCE.map(text => {
-  const box = el('input', { type: 'checkbox', onchange: e => { e.target.checked ? evidenceDone.add(text) : evidenceDone.delete(text); renderEvidence(); } });
-  return el('li', {}, el('label', {}, box, el('span', { text, 'data-ta': EVIDENCE_TA[EVIDENCE.indexOf(text)] })));
+$('#evidence').append(...EVIDENCE.map((text, i) => {
+  const box = el('input', { type: 'checkbox', onchange: e => { c.evidence = e.target.checked ? [...c.evidence, i] : c.evidence.filter(n => n !== i); render(); } });
+  return el('li', {}, el('label', {}, box, el('span', { text, 'data-ta': EVIDENCE_TA[i] })));
 }));
 $('#secondScam').replaceChildren(el('p', {}, ...bi(SECOND_SCAM.ta, SECOND_SCAM.en)));
 for (const [id, key] of [['#trustBox', TRUST_KEY], ['#codeWord', WORD_KEY], ['#familyPhone', PHONE_KEY]]) {
@@ -593,10 +696,13 @@ document.querySelectorAll('[data-ui-set]').forEach(b => b.addEventListener('clic
   const ui = b.dataset.uiSet;
   showUi(ui); store.set(UI_KEY, ui);
   $('#lang').value = speechFor(ui); store.set(LANG_KEY, speechFor(ui));
-  if (canListen) $('#voiceBadge').hidden = true; // the Tamil-voice note returns with the next Tamil reply
+  $('#voiceBadge').hidden = true; // the Tamil-voice note returns with the next Tamil reply
   render(); drawVerdict();
 }));
-if (!canListen) { const b = $('#voiceBadge'); b.hidden = false; b.textContent = 'Voice needs Chrome or Edge. You can type instead; everything else works.'; }
+browserNote();
+for (const type of ['online', 'offline']) addEventListener(type, browserNote);
+checkTamilVoice();
+onVoicesChanged(checkTamilVoice);
 
 // On a phone the big red button must be on the first screen, so the judge bar moves below.
 if (matchMedia('(max-width: 40rem)').matches) $('main').after($('.judge'));
@@ -610,8 +716,20 @@ new MutationObserver(() => $('#say').classList.remove('rest')).observe($('#say')
 // The side panel sits below the reply bar, however tall that bar is.
 if ('ResizeObserver' in window) new ResizeObserver(() => document.documentElement.style.setProperty('--say-h', `${$('#say').offsetHeight}px`)).observe($('#say'));
 
+// Larger text, for tired eyes.
+function textSize(large) {
+  document.documentElement.dataset.text = large ? 'large' : '';
+  $('#textSize').setAttribute('aria-pressed', String(large));
+}
+textSize(store.get(SIZE_KEY) === 'large');
+on('#textSize', () => { const large = $('#textSize').getAttribute('aria-pressed') !== 'true'; textSize(large); store.set(SIZE_KEY, large ? 'large' : ''); });
+on('#progressRead', answerWhatsLeft);
+on('#traceToggle', () => { const open = $('.trace').classList.toggle('open'); $('#traceToggle').setAttribute('aria-expanded', String(open)); });
+
 if (c.started) openCase();
 render();
+// Coming back to a case in progress: what is left comes first.
+if (c.started && progress(c, EVIDENCE.length).count) $('.clocks').after($('#progressCard'));
 setInterval(renderClocks, 15000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
