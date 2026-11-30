@@ -2,6 +2,8 @@
 
 [![tests](https://github.com/Aravind141202/grandcheck/actions/workflows/test.yml/badge.svg)](https://github.com/Aravind141202/grandcheck/actions/workflows/test.yml)
 
+**Live:** https://grandcheck.netlify.app (track: Everyday access)
+
 **Two clocks decide whether a fraud victim gets money back: the golden hour to freeze it via 1930, and the deadline to tell the bank in writing.**
 
 You share or paste the bank SMS and say what happened in Tamil, Hindi or English. GrandCheck uses fixed rules to prepare the 1930 call details, a written bank notice and complaint fields. A second tab, "Is this real?", checks a suspicious message, or what a caller is saying, spoken aloud. An optional AI listener helps it understand free speech; **AI listens, rules decide**. Built for the Scaler x Wispr Flow voice-first hackathon.
@@ -171,21 +173,25 @@ python tests/e2e.py
 | Same Chrome, stand-in AI answers | No key, filling gaps, hidden numbers, failure fallback, second opinion, off switch, hands-free | 16 of 16 checks passed |
 | Chrome on a Windows laptop, real speech engine | The three-part opening reply, spoken in English (this laptop has no Tamil voice) | Played to the end |
 | Real phone | Not tested | None |
-| Same Chrome, scripted speech | One tap, then voice only: hang-up, story, yes/no questions, cards, message check, stop, silence, two readings of a sum | 14 of 14 checks passed |
+| Same Chrome, scripted speech | One tap, then voice only: hang-up, story, yes/no questions, cards, message check, stop, silence, two readings of a sum | 16 of 16 checks passed |
 | Clean copy, no `.env` | Starts; page served; AI listener answers "key not set" | Passed |
 | Real microphone speech | Not tested | None |
-| Real AI model | See the before-and-after table below | |
+| Live site, real AI (30 Nov) | Six sample calls in Tamil and English; ten calls sent together against the spending total | All six answered correctly in 1.6 to 2.4 seconds; the total counted all ten exactly |
 
 ### Before and after: new sentences, 30 Nov 2026
 
 `node bench/run.mjs <site>` runs 40 new sentences through the rules alone and then with the AI. All 40 were written by the AI assistant that built the app, so this is **not an independent test**.
 
+Run on the live site with DeepSeek `deepseek-flash`; 40 AI calls, none failed. The full output is in [`bench/last-result.json`](bench/last-result.json).
+
 | Measure | Rules alone | Rules plus AI |
 |---|---|---|
-| Spoken amounts read correctly | 7 of 12 | Not yet run |
-| Scam type recognised | 0 of 10 | Not yet run |
-| Scam messages flagged | 2 of 10 | Not yet run |
-| Ordinary messages left alone | 8 of 8 | Not yet run |
+| Spoken amounts read correctly | 7 of 12 | 10 of 12 |
+| Scam type recognised | 0 of 10 | 9 of 10 |
+| Scam messages flagged | 2 of 10 | 10 of 10 |
+| Ordinary messages left alone | 8 of 8 | 8 of 8 |
+
+Both wrong amounts were sums said in quarters or halves of a lakh ("ஒன்னே கால் லட்சம்" read as 150,000 instead of 125,000, and "dhai lakh" as 200,000 instead of 250,000). The app reads every spoken amount back so she can correct it, and the bank SMS wins when there is one. One lottery story was still not recognised.
 
 ### How well does the message check do?
 

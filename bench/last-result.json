@@ -1,0 +1,70 @@
+{
+  "when": "2026-11-30T14:39:04.200Z",
+  "site": "https://grandcheck.netlify.app",
+  "groups": {
+    "Spoken amounts read correctly": {
+      "total": 12,
+      "rules": 7,
+      "withAi": 10,
+      "misses": [
+        {
+          "text": "ஒன்னே கால் லட்சம் போயிடுச்சு",
+          "want": 125000,
+          "rules": null,
+          "ai": {
+            "amount": 150000,
+            "scam": null,
+            "answer": null,
+            "reply": null
+          }
+        },
+        {
+          "text": "dhai lakh chala gaya",
+          "want": 250000,
+          "rules": null,
+          "ai": {
+            "amount": 200000,
+            "scam": null,
+            "answer": null,
+            "reply": null
+          }
+        }
+      ]
+    },
+    "Scam type recognised": {
+      "total": 10,
+      "rules": 0,
+      "withAi": 9,
+      "misses": [
+        {
+          "text": "குலுக்கல்ல கார் விழுந்திருக்குன்னு வரி கட்ட சொன்னாங்க",
+          "want": "lottery",
+          "rules": null,
+          "ai": {
+            "amount": null,
+            "scam": null,
+            "answer": null,
+            "reply": null
+          }
+        }
+      ]
+    },
+    "Scam messages flagged": {
+      "total": 10,
+      "rules": 2,
+      "withAi": 10,
+      "misses": []
+    },
+    "Ordinary messages left alone": {
+      "total": 8,
+      "rules": 8,
+      "withAi": 8,
+      "misses": []
+    }
+  },
+  "authors": {
+    "builder": 40
+  },
+  "calls": 40,
+  "failed": 0
+}

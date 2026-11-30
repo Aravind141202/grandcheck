@@ -61,6 +61,7 @@ let c = loadCase();
 let sayCount = 0;
 let lastLine = null; // what "say that again" repeats
 async function say(line) {
+  if (document.querySelector('.listening')) dropMic();
   sayCount += 1;
   lastLine = line;
   const bar = $('#say');
@@ -354,11 +355,12 @@ function obey(text, others = []) {
 }
 
 // ---------- AI listening ----------
-let aiThere = false;
+let aiThere; // not yet known
 const aiOn = () => aiThere && $('#aiToggle').checked && navigator.onLine !== false;
 function aiNote() {
   const named = typeof aiThere === 'string' ? ` (${aiThere})` : '';
-  const note = aiThere === null ? { ta: 'AI உதவி: செலவு வரம்பு காரணமாக இப்போது இல்லை. உள்ளமைந்த விதிகள் வேலை செய்கின்றன.', en: 'AI listening is off because of its spending limit. The built-in rules are working.' }
+  const note = aiThere === undefined ? { ta: 'AI உதவி: சரிபார்க்கிறது…', en: 'AI listening: checking…' }
+    : aiThere === null ? { ta: 'AI உதவி: செலவு வரம்பு காரணமாக இப்போது இல்லை. உள்ளமைந்த விதிகள் வேலை செய்கின்றன.', en: 'AI listening is off because of its spending limit. The built-in rules are working.' }
     : !aiThere ? { ta: 'AI உதவி: சாவி அமைக்கப்படவில்லை. உள்ளமைந்த விதிகள் வேலை செய்கின்றன.', en: 'AI listening: key not set. The built-in rules are working.' }
     : $('#aiToggle').checked ? { ta: `AI உதவி இயக்கத்தில். நீங்கள் சொல்வது AI சேவைக்கு${named} அனுப்பப்படும்; OTP, PIN, நீண்ட எண்கள் முதலில் மறைக்கப்படும்.`, en: `AI listening is on. Your words go to an AI service${named}; OTPs, PINs and long numbers are hidden first.` }
     : { ta: 'AI உதவி அணைக்கப்பட்டுள்ளது. எதுவும் AI-க்கு அனுப்பப்படாது.', en: 'AI listening is off. Nothing is sent to the AI.' };
@@ -387,7 +389,7 @@ function useSms(text, extra = false, sample = false) {
   }
   $('#smsBox').value = extra ? '' : maskSecrets(text);
   render();
-  say(join(...adviceLines(caseAdvice().filter(id => !had.includes(id))), reply));
+  listenAfter(say(join(...adviceLines(caseAdvice().filter(id => !had.includes(id))), reply)));
 }
 
 // A second SMS is never allowed to overwrite the case silently: she (or family) chooses.
@@ -823,7 +825,7 @@ on('#onCallMic', () => micInto($('#onCallMic'), onCallAnswer, () => {}));
 // One tap, then voice: the microphone opens by itself after every reply.
 on('#startVoice', () => { $('#handsFree').checked = true; store.set(FREE_KEY, 'on'); $('#startBtn').click(); });
 on('#probeMic', () => micInto($('#probeMic'), t => handleUtterance(t, 'voice')));
-document.querySelectorAll('[data-probe]').forEach(b => b.addEventListener('click', () => { dropMic(); giveProbe(b.dataset.probe); }));
+document.querySelectorAll('[data-probe]').forEach(b => b.addEventListener('click', () => { dropMic(); const done = giveProbe(b.dataset.probe); if (done) listenAfter(done); }));
 on('#pilotMic', () => micInto($('#pilotMic'), t => { if (!obey(t, otherReadings())) listenAfter(say({ ta: 'அடுத்தது, முந்தையது, மறுபடியும் அல்லது மூடு என்று சொல்லுங்கள்.', en: 'Say next, back, repeat or close.' })); }, () => {}));
 on('#useSms', () => offerSms($('#smsBox').value));
 on('#addSms', () => { const text = $('#smsBox').value; if (!c.sms) useSms(text); else if (!text.trim() || tidy(text) === c.sms.raw) { $('#smsBox').value = ''; $('#smsBox').focus(); toast(T('அடுத்த SMS-ஐ ஒட்டி, மீண்டும் தொடுங்கள்.', 'Paste the next SMS, then tap again.')); } else useSms(text, true); });

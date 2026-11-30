@@ -8,7 +8,7 @@ const SERVICES = { deepseek: 'DeepSeek', anthropic: 'Anthropic' }; // only these
 // A plain file server or Docker without a key says false; null means the spending limit stops it.
 export async function aiReady() {
   try {
-    const res = await fetch(URL_PATH, { signal: AbortSignal.timeout(4000) });
+    const res = await fetch(URL_PATH, { signal: AbortSignal.timeout(8000) });
     const state = res.ok ? await res.json() : null;
     if (state?.ready === true) return SERVICES[state.service] || true;
     return state?.reason ? null : false;
